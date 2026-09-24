@@ -252,9 +252,28 @@ actualizan de forma incremental — no es necesario llenarlos todos de una sola 
   Riesgo señalado: las tarjetas de dashboard con disponible/comprometido/patrimonio neto siguen
   bloqueadas por la fórmula pendiente de `08-modelo-datos.md` §19 — mientras tanto el dashboard
   real se limita a saldo total y deuda pendiente.
-- **Siguiente paso recomendado**: construir el **módulo de movimientos** (registro rápido de
-  gasto/ingreso + dashboard mínimo con saldo total y deuda pendiente) como siguiente porción
-  vertical real del producto, siguiendo la especificación de `docs/09-experiencia-usuario.md` —
-  es la interacción más importante del producto (regla 9 de `CLAUDE.md`) y ya hay
-  autenticación, aislamiento por titular y sistema de diseño funcionando para construirla
-  encima.
+- **Módulo de movimientos**: implementado (2026-09-24) en `mergeCalidad`, commit `2900f88`, sin
+  push todavía. Sigue `docs/09-experiencia-usuario.md` §1-3:
+  - `0003_defaults_movimientos.sql` (**pendiente de correr en el SQL Editor de Supabase** —
+    igual que `0002`, no se ejecuta desde aquí): extiende el trigger de registro para crear una
+    cuenta "Efectivo" y categorías básicas por defecto al registrarse (precondición del caso de
+    uso 1), con backfill idempotente para el titular de prueba ya existente.
+  - Nuevo grupo de rutas `src/app/(app)`: shell autenticado (`AppShell`) separado del login
+    público — nav Dashboard/Movimientos, selector de titular sin UI de cambio todavía
+    (**supuesto documentado**: un solo titular activo por login, ver `lib/titular.ts` — falta
+    construir el selector real cuando haya más de un titular en uso).
+  - Registro rápido (`AddTransactionDialog`, FAB + `ChipSelect`): monto como único campo
+    obligatorio, tipo/cuenta/categoría como chips de un toque, confirmación con "Deshacer" (anula
+    vía `undoTransaction`, nunca `DELETE` físico). Validación cliente (`zodResolver`) + servidor
+    (`createTransaction`, verifica que la cuenta pertenezca al titular activo).
+  - Dashboard: `BalanceCards` con `saldo_total` y `deuda_pendiente` únicamente (los dos valores
+    con fórmula ya definida en `08-modelo-datos.md` §18 — disponible/comprometido/patrimonio
+    neto siguen sin construirse, bloqueados por §19) + últimos movimientos.
+  - `/movimientos`: lista con filtros combinables (tipo, categoría, cuenta, texto) por
+    querystring, sin JS.
+  - **Pendiente antes de dar el módulo por probado**: correr `0003_defaults_movimientos.sql` en
+    Supabase y hacer una pasada real de registro de gasto/ingreso en `npm run dev`.
+- **Siguiente paso recomendado**: que el usuario corra la migración `0003` y pruebe el registro
+  rápido en `npm run dev`; en paralelo, construir el selector real de titular (hoy es un
+  supuesto de "uno solo") y decidir con el usuario si el módulo de **deudas** o el de **moto**
+  entra después de movimientos, según el MVP de `00-plan-trabajo.md` §7.
