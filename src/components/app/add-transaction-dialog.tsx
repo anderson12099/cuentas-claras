@@ -120,7 +120,11 @@ export function AddTransactionDialog({
           <DialogTitle>{transactionMessages.formTitle[tipo]}</DialogTitle>
         </DialogHeader>
 
-        <form className="space-y-4" onSubmit={form.handleSubmit(onSubmit)} noValidate>
+        <form
+          className="min-w-0 space-y-4"
+          onSubmit={form.handleSubmit(onSubmit)}
+          noValidate
+        >
           <Controller
             control={form.control}
             name="tipo"
