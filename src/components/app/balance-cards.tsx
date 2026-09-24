@@ -16,16 +16,23 @@ interface BalanceCardsProps {
 export function BalanceCards({ saldoTotal, deudaPendiente }: BalanceCardsProps) {
   return (
     <div className="grid grid-cols-2 gap-3">
-      <Card>
+      {/* min-w-0 en cada Card: son ítems de grid, y sin esto un monto largo
+          en pantallas angostas fuerza la columna a desbordarse en vez de
+          truncar (mismo patrón que el bug del diálogo de registro). */}
+      <Card className="min-w-0">
         <CardHeader>
           <CardDescription>{dashboardMessages.balanceTotal}</CardDescription>
-          <CardTitle className="text-2xl">{formatCurrency(saldoTotal)}</CardTitle>
+          <CardTitle className="truncate text-xl sm:text-2xl">
+            {formatCurrency(saldoTotal)}
+          </CardTitle>
         </CardHeader>
       </Card>
-      <Card>
+      <Card className="min-w-0">
         <CardHeader>
           <CardDescription>{dashboardMessages.debtPending}</CardDescription>
-          <CardTitle className="text-2xl">{formatCurrency(deudaPendiente)}</CardTitle>
+          <CardTitle className="truncate text-xl sm:text-2xl">
+            {formatCurrency(deudaPendiente)}
+          </CardTitle>
         </CardHeader>
       </Card>
     </div>
