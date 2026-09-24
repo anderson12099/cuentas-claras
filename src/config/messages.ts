@@ -62,8 +62,72 @@ export const validationMessages = {
     required: "Ingresa tu contraseña.",
     min: "La contraseña debe tener al menos 6 caracteres.",
   },
+  monto: {
+    required: "Ingresa un monto.",
+    positive: "El monto debe ser mayor que cero.",
+  },
+  cuenta: {
+    required: "Selecciona una cuenta.",
+  },
+  fecha: {
+    required: "Selecciona una fecha.",
+  },
 } as const;
 
 export const genericMessages = {
   unexpectedError: "Ocurrió un error inesperado. Intenta de nuevo.",
+} as const;
+
+export const navMessages = {
+  dashboard: "Inicio",
+  movimientos: "Movimientos",
+  signOut: "Cerrar sesión",
+  addTransaction: "Registrar movimiento",
+} as const;
+
+export const dashboardMessages = {
+  title: "Hola",
+  balanceTotal: "Saldo total",
+  debtPending: "Deuda pendiente",
+  pendingNote:
+    "Disponible, comprometido y patrimonio neto quedan pendientes de definir (docs/08-modelo-datos.md §19).",
+  recentTitle: "Últimos movimientos",
+  recentEmpty: "Aún no registras movimientos — toca \"+\" para el primero.",
+  viewAll: "Ver todos",
+} as const;
+
+export const transactionMessages = {
+  formTitle: {
+    gasto: "Registrar gasto",
+    ingreso: "Registrar ingreso",
+  },
+  type: {
+    gasto: "Gasto",
+    ingreso: "Ingreso",
+  },
+  fields: {
+    monto: { label: "Monto", placeholder: "$ 0" },
+    cuenta: { label: "Cuenta" },
+    categoria: { label: "Categoría (opcional)" },
+    fecha: { label: "Fecha" },
+    descripcion: { label: "Descripción (opcional)", placeholder: "Agregar nota..." },
+  },
+  submit: "Guardar",
+  submitLoading: "Guardando...",
+  saved: (monto: string) => `Guardado — ${monto}`,
+  undo: "Deshacer",
+  undone: "Movimiento anulado.",
+  empty: "No hay movimientos con estos filtros.",
+  noAccounts:
+    "Este titular todavía no tiene cuentas activas — crea una antes de registrar un movimiento.",
+  filters: {
+    type: "Tipo",
+    category: "Categoría",
+    account: "Cuenta",
+    search: "Buscar",
+    searchPlaceholder: "Buscar por descripción...",
+    all: "Todos",
+    apply: "Filtrar",
+    clear: "Limpiar filtros",
+  },
 } as const;
