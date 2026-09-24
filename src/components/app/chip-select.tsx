@@ -32,7 +32,16 @@ export function ChipSelect({
     <div
       role="radiogroup"
       aria-label={props["aria-label"]}
-      className={cn("flex gap-2 overflow-x-auto pb-1", className)}
+      // touch-pan-x + overscroll-x-contain: dentro del diálogo (que ya
+      // scrollea vertical) el navegador necesita esta pista para asignarle
+      // el gesto de arrastre horizontal a esta fila en vez de absorberlo
+      // el contenedor padre — sin esto el swipe sobre los chips no
+      // desplaza nada en móvil. mt-1.5 separa la fila de su label; pegados
+      // se leían como una sola pieza.
+      className={cn(
+        "mt-1.5 flex touch-pan-x gap-2 overflow-x-auto overscroll-x-contain pb-1",
+        className
+      )}
     >
       {options.map((opt) => {
         const selected = opt.value === value;
