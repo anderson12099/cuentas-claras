@@ -197,7 +197,64 @@ actualizan de forma incremental — no es necesario llenarlos todos de una sola 
   desde Fase 3, caso 17); a cuál titular pertenecen las hojas ambiguas del Excel. Con esto se
   cierra el bloque completo **Fases 0-8** que `CLAUDE.md` regla 1 exige antes de escribir código
   de producto.
-- **Siguiente paso recomendado**: `09-experiencia-usuario.md` (Fase 9) — flujo de registro
-  rápido de gasto (<10s, la interacción más importante del producto), pantallas principales,
-  navegación, estados vacíos/carga/error y accesibilidad, ya con el modelo de datos y la
-  arquitectura Supabase/RLS como restricciones concretas de diseño.
+- **Implementación — Repo, scaffolding y base técnica**: iniciada (2026-09-24), en paralelo a
+  las Fases 9+ de documentación (con Fases 0-8 ya cerradas, regla 1 de `CLAUDE.md` lo permite).
+  - Repo Git en GitHub: `https://github.com/anderson12099/cuentas-claras` (privado). El Excel
+    (`docs/Deuda_Aleja.xlsx`) queda excluido del historial (`.gitignore`) — nunca se subió.
+  - Scaffolding: Next.js 16 (App Router) + TypeScript + Tailwind v4 + ESLint, en la raíz del
+    repo (convive con `docs/`).
+  - Base de UI: shadcn/ui (primitivas Radix UI — elegidas sobre Base UI por compatibilidad con
+    componentes de terceros/21st.dev; preset Nova: Lucide + Geist), `motion` (animaciones),
+    `react-hook-form` + `zod` + `@hookform/resolvers` (formularios), `next-themes` (modo oscuro).
+    Componentes base instalados: `button`, `input`, `label`, `select`, `textarea`, `card`,
+    `dialog`, `field`, `separator`.
+  - Supabase: proyecto `cuentas-claras` creado (región `sa-east-1`, São Paulo — más cercana a
+    Colombia), con "Automatically expose new tables" desactivado y "Enable automatic RLS"
+    activado como red de seguridad adicional. Cliente conectado (`@supabase/supabase-js` +
+    `@supabase/ssr`), credenciales en `.env.local` (fuera de git; `.env.local.example` sí
+    versionado como plantilla).
+  - **Esquema de base de datos aplicado**: `supabase/migrations/0001_initial_schema.sql` —
+    expande el DDL "simplificado por espacio" de `08-modelo-datos.md` a las 17 entidades
+    completas (incluyendo debt/loan/savings/recurring_expense/activity*/reminder/notification/
+    import_batch/import_row/tag, no solo las 6 tablas núcleo que traía el documento), más las
+    vistas `account_balance` y `titular_dashboard`, y **RLS habilitado y con política explícita
+    en cada tabla** (no solo el ejemplo ilustrativo del documento) — patrón `titular_id`
+    perteneciente a `auth.uid()` para tablas con `titular_id` directo, `user_id = auth.uid()`
+    para `category`/`tag`/`notification` (compartidas por login), y política vía join al padre
+    para tablas hijas sin `titular_id` propio (`debt_payment`, `loan_payment`,
+    `motorcycle_payment`, `savings_contribution`, `activity_participant/contribution/expense`,
+    `import_row`, `transaction_tag`). `audit_log` queda con política de solo `select`+`insert`
+    (sin `update`/`delete` — inmutabilidad reforzada por RLS, no solo por convención).
+  - Commit `4982fe6` en `main`, sincronizado con GitHub.
+- **Auth + vertical slice — validado (2026-09-24)**, en rama `mergeCalidad` (sin push aún,
+  a pedido explícito del usuario): login/registro con Supabase Auth (`@supabase/ssr`,
+  middleware de sesión), trigger `0002_auto_titular.sql` (crea el primer `Titular` al
+  registrarse), dashboard placeholder que lista titulares vía RLS. **Probado por el usuario:
+  crear cuenta e iniciar sesión funcionan de punta a punta.**
+  - Rediseño de Login/Registro: una sola pantalla (`AuthCard`) con toggle de modo, split-layout
+    con panel de marca (`BrandPanel`, gradiente propio en tokens `--brand-gradient-*`) en
+    desktop, tipografía Manrope, sistema de diseño centralizado (`config/theme.ts`,
+    `config/messages.ts`), validaciones de campo "llamativas" (borde 2px sólido, ícono de
+    alerta, etiqueta y mensaje en rojo) con íconos de contexto (`IconInput`, `PasswordInput`).
+    Componentes nuevos: `Logo`, `BrandPanel`, `IconInput`, `PasswordInput`, `FormField`,
+    `SecurityNotice`, `Button` con prop `loading`. Commits `450986e` y `6df27d4` en
+    `mergeCalidad`.
+- **Fase 9 — Experiencia de usuario**: cerrada (2026-09-24) en `docs/09-experiencia-usuario.md`.
+  Documenta primero lo ya implementado (login/registro, sistema de diseño) para no rediseñarlo
+  dos veces, y luego el diseño propuesto (aún no construido) del resto del MVP: flujo de
+  registro rápido de gasto campo por campo (monto único obligatorio, categoría/cuenta/fecha con
+  valores por defecto, confirmación con "Deshacer", cumpliendo el criterio de <10s del caso de
+  uso 1); navegación (selector de titular persistente, bottom nav en mobile/sidebar en desktop,
+  confirmando que el gradiente de marca es exclusivo de las pantallas públicas de auth);
+  pantallas principales (dashboard, movimientos, moto, titulares); estados vacío/carga/error; y
+  accesibilidad (patrones ya aplicados en login + pendientes explícitos: verificación de
+  contraste WCAG AA no corrida todavía, objetivo táctil de 44px propuesto para FAB/guardar).
+  Riesgo señalado: las tarjetas de dashboard con disponible/comprometido/patrimonio neto siguen
+  bloqueadas por la fórmula pendiente de `08-modelo-datos.md` §19 — mientras tanto el dashboard
+  real se limita a saldo total y deuda pendiente.
+- **Siguiente paso recomendado**: construir el **módulo de movimientos** (registro rápido de
+  gasto/ingreso + dashboard mínimo con saldo total y deuda pendiente) como siguiente porción
+  vertical real del producto, siguiendo la especificación de `docs/09-experiencia-usuario.md` —
+  es la interacción más importante del producto (regla 9 de `CLAUDE.md`) y ya hay
+  autenticación, aislamiento por titular y sistema de diseño funcionando para construirla
+  encima.
