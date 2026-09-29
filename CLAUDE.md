@@ -334,14 +334,26 @@ actualizan de forma incremental — no es necesario llenarlos todos de una sola 
     **$2.776.356,45**. Hay además una **segunda tabla** (filas 51-56 de la hoja) con un crédito
     residual separado de $800.000 a 5 cuotas — sin fecha ancla propia, no se sabe si ya se pagó,
     está en curso, o es un crédito distinto (SOAT/pase/GPS, que la hoja trae como préstamos
-    aparte en columnas I-L). **No se insertó ningún dato en la base de datos todavía** —
-    corresponde a información financiera real del usuario y las cifras de "saldo actual" tienen
-    ambigüedad real (qué fila es literalmente "hoy", y qué es la segunda tabla) que no se debe
-    resolver por supuesto propio (regla 2 de `CLAUDE.md`). Se le presentaron estos hallazgos al
-    usuario para que confirme los valores exactos antes de crear el registro en `/moto`.
+    aparte en columnas I-L).
+  - **Confirmado con el usuario (2026-09-29)**: la segunda tabla (SOAT/pase/GPS, $800.000 a 5
+    cuotas) **no es parte del crédito de la moto** — es el seguimiento del gasto anual de
+    renovación de GPS y documentos de la moto. Queda fuera de este módulo; se registra como
+    **Fase 2** en el backlog de gastos asociados a la moto (seguros, mantenimiento, documentos —
+    ver `05-requisitos-funcionales.md`), no como una deuda aparte.
+  - **Valores confirmados por el usuario para crear el registro real en `/moto`** (2026-09-29):
+    saldo de financiación actual **$2.942.653,42** (el de la fila de septiembre 2026, tal cual);
+    cuota pactada **$225.000**; número total de cuotas **50** (según el largo de la tabla hasta
+    saldo cero); tasa de interés mensual **1.99%** (la calculada para esa fila — el usuario
+    confirmó no tener a mano la tasa exacta del contrato, así que se usa esta en su lugar).
+    Cuotas restantes a hoy: **16** (50 − 34 cuotas ya pagadas antes de septiembre). Fecha de
+    inicio: **2024-11-01** — **INTERPRETACIÓN**, no confirmada explícitamente por el usuario
+    (se calculó contando 14 filas hacia atrás desde el ancla real de enero 2026 encontrada en la
+    celda A15); si el usuario da la fecha real más adelante, se ajusta sin impacto en ningún
+    cálculo (es solo informativa). **Aún no se ha creado el registro** — el usuario debe correr
+    `0006_motorcycle_functions.sql` y usar el formulario "Nueva moto" con estos valores.
 - **Siguiente paso recomendado**: que el usuario corra las migraciones `0003`-`0006` pendientes
-  en Supabase (si no lo ha hecho ya), confirme los datos reales de la moto (punto anterior) para
-  crear el crédito en `/moto`, y pruebe en `npm run dev` el flujo completo: registro rápido,
-  cambiar/crear titular, deudas, y moto (cuota + abono a capital). Con los cuatro módulos
+  en Supabase (si no lo ha hecho ya), cree el crédito real de la moto en `/moto` con los valores
+  confirmados arriba, y pruebe en `npm run dev` el flujo completo: registro rápido, cambiar/crear
+  titular, deudas, y moto (cuota + abono a capital). Con los cuatro módulos
   construidos, el MVP declarado en `00-plan-trabajo.md` §7 está funcionalmente completo a falta
   de esa prueba real end-to-end.
