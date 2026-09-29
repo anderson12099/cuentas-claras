@@ -273,7 +273,44 @@ actualizan de forma incremental — no es necesario llenarlos todos de una sola 
     querystring, sin JS.
   - **Pendiente antes de dar el módulo por probado**: correr `0003_defaults_movimientos.sql` en
     Supabase y hacer una pasada real de registro de gasto/ingreso en `npm run dev`.
-- **Siguiente paso recomendado**: que el usuario corra la migración `0003` y pruebe el registro
-  rápido en `npm run dev`; en paralelo, construir el selector real de titular (hoy es un
-  supuesto de "uno solo") y decidir con el usuario si el módulo de **deudas** o el de **moto**
-  entra después de movimientos, según el MVP de `00-plan-trabajo.md` §7.
+- **Ajustes mobile-first** (2026-09-29), en `mergeCalidad`, commits `483e440`/`341d477`/
+  `c1a895d`, sin push: correcciones puntuales reportadas por el usuario probando en su celular,
+  no un rediseño — mismo patrón en los tres casos, un contenedor `display:grid`/`flex` sin
+  `min-w-0` dejaba que un hijo con contenido ancho (chips con `overflow-x-auto`, un monto largo)
+  forzara el desbordamiento en vez de truncar/scrollear dentro de su caja: diálogo de registro
+  rápido (`DialogContent` + su `<form>`), `BalanceCards` del dashboard, y la fila de chips
+  (`ChipSelect`, usada por tipo/cuenta/categoría) — a esta última también le faltaba
+  `touch-action: pan-x` para que el navegador le asignara el gesto de swipe en vez de
+  absorberlo el diálogo (que ya scrollea vertical).
+- **Selector real de titular** (2026-09-29), en `mergeCalidad`, commit `81b4f95`, sin push.
+  Reemplaza el supuesto de "un solo titular activo" (Caso de uso 0 de
+  `docs/04-casos-de-uso.md`): `lib/titular.ts` ahora expone `getTitulares` (lista completa) y
+  `getActiveTitular` lee una cookie httpOnly (`titular_activo_id`) validada siempre contra la
+  base antes de usarse — nunca se confía en el id tal cual llega del cliente. Nuevas acciones en
+  `(app)/actions.ts`: `setActiveTitular` (cambiar) y `createTitular` (crear uno nuevo con su
+  cuenta "Efectivo" por defecto — así se agrega a **Alejandra**, el segundo titular real
+  confirmado en el Excel, `docs/01-analisis-excel.md` §1, sin pasar por el SQL Editor). UI:
+  `TitularSwitcher` en el header, reutilizando `Dialog` + `ChipSelect` ya probados en mobile en
+  vez de un dropdown nuevo sin validar.
+- **Módulo de deudas** (**MVP**, 2026-09-29) en `mergeCalidad`, commit `8056005`, sin push.
+  Sigue `docs/05-requisitos-funcionales.md` — sin interés compuesto todavía (eso es Fase 2):
+  - `0005_debt_trigger.sql` (**pendiente de correr en el SQL Editor de Supabase**, igual que las
+    anteriores): trigger que ajusta `debt.saldo_pendiente` al insertar o anular un
+    `debt_payment` — el saldo nunca se calcula en el server action ni en el cliente, siempre en
+    la base de datos y de forma atómica.
+  - `/deudas`: lista (activas/pagadas) con barra de progreso, más `CreateDebtDialog` (acreedor,
+    monto inicial, fecha inicio/vencimiento, cuota pactada, frecuencia opcional).
+  - `/deudas/[id]`: detalle con historial de abonos, formulario para registrar uno nuevo,
+    "Deshacer" (anulación, nunca borrado físico — regla 17) y "Marcar como pagada" (acción
+    manual, independiente de que el saldo ya llegue a 0 — condonación, redondeo, etc.).
+  - Cada consulta filtra explícitamente por el `titular_id` activo además de RLS: RLS por sí
+    sola solo garantiza que la deuda pertenezca a **algún** titular de este login, no al titular
+    activo seleccionado ahora mismo — necesario porque ya hay más de un titular por login.
+  - **Pendiente antes de dar el módulo por probado**: correr `0005` en Supabase y hacer una
+    pasada real de crear una deuda + registrar/anular un abono + marcarla pagada en
+    `npm run dev`.
+- **Siguiente paso recomendado**: que el usuario corra las migraciones `0003`/`0004`/`0005`
+  pendientes en Supabase (si no lo ha hecho ya) y pruebe en `npm run dev`: registro rápido,
+  cambiar/crear titular, y el flujo completo de deudas. Con eso, el módulo de **moto**
+  (financiación + abonos a capital, también MVP según `00-plan-trabajo.md` §7) es la pieza que
+  falta para cerrar el MVP completo.
