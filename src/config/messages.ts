@@ -141,6 +141,7 @@ export const debtMessages = {
   submit: "Guardar deuda",
   submitLoading: "Guardando...",
   detail: {
+    back: "Deudas",
     saldoPendiente: "Saldo pendiente",
     montoInicial: "Monto inicial",
     cuotaPactada: "Cuota pactada",
