@@ -1,5 +1,6 @@
+import { cookies } from "next/headers";
 import { createClient } from "@/lib/supabase/server";
-import { getActiveTitular } from "@/lib/titular";
+import { getTitulares, ACTIVE_TITULAR_COOKIE } from "@/lib/titular";
 import { AppShell } from "@/components/app/app-shell";
 
 /**
@@ -21,7 +22,11 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     return null;
   }
 
-  const titular = await getActiveTitular(supabase);
+  const titulares = await getTitulares(supabase);
+  const cookieStore = await cookies();
+  const activeCookieId = cookieStore.get(ACTIVE_TITULAR_COOKIE)?.value;
+  const titular =
+    titulares.find((t) => t.id === activeCookieId) ?? titulares[0] ?? null;
 
   const [{ data: accounts }, { data: categories }] = await Promise.all([
     titular
@@ -42,7 +47,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
 
   return (
     <AppShell
-      titularName={titular?.nombre ?? null}
+      titulares={titulares}
+      activeTitularId={titular?.id ?? null}
       accounts={accounts ?? []}
       categories={categories ?? []}
     >

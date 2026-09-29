@@ -6,6 +6,7 @@ import { Home, Receipt, LogOut } from "lucide-react";
 import { Logo } from "@/components/brand/logo";
 import { Button } from "@/components/ui/button";
 import { AddTransactionFab } from "@/components/app/add-transaction-fab";
+import { TitularSwitcher } from "@/components/app/titular-switcher";
 import { navMessages } from "@/config/messages";
 import { cn } from "@/lib/utils";
 import { signOut } from "@/app/(app)/actions";
@@ -26,13 +27,20 @@ interface CategoryOption {
   tipo_movimiento: "gasto" | "ingreso" | "ambos";
 }
 
+interface TitularOption {
+  id: string;
+  nombre: string;
+}
+
 export function AppShell({
-  titularName,
+  titulares,
+  activeTitularId,
   accounts,
   categories,
   children,
 }: {
-  titularName: string | null;
+  titulares: TitularOption[];
+  activeTitularId: string | null;
   accounts: AccountOption[];
   categories: CategoryOption[];
   children: React.ReactNode;
@@ -42,12 +50,10 @@ export function AppShell({
   return (
     <div className="flex min-h-dvh flex-col">
       <header className="sticky top-0 z-30 flex items-center justify-between border-b border-border bg-background/95 px-4 py-3 backdrop-blur supports-backdrop-filter:bg-background/80">
-        <div className="flex items-center gap-2">
+        <div className="flex min-w-0 items-center gap-1">
           <Logo iconOnly />
-          {titularName && (
-            <span className="hidden text-sm font-medium text-foreground sm:inline">
-              {titularName}
-            </span>
+          {titulares.length > 0 && (
+            <TitularSwitcher titulares={titulares} activeTitularId={activeTitularId} />
           )}
         </div>
 

@@ -78,6 +78,22 @@ export const genericMessages = {
   unexpectedError: "Ocurrió un error inesperado. Intenta de nuevo.",
 } as const;
 
+export const titularMessages = {
+  switcherLabel: "Cambiar de titular",
+  dialogTitle: "Titulares",
+  addLabel: "Agregar titular",
+  namePlaceholder: "Nombre",
+  addSubmit: "Agregar",
+  addSubmitLoading: "Agregando...",
+  nameRequired: "Ingresa un nombre.",
+  nameTooLong: "Máximo 60 caracteres.",
+  notAuthenticated: "No se encontró la sesión — vuelve a iniciar sesión.",
+  invalidTitular: "Ese titular no es válido para esta cuenta.",
+  createFailed: "No se pudo crear el titular.",
+  createdWithoutAccount:
+    "El titular se creó, pero falló su cuenta por defecto",
+} as const;
+
 export const navMessages = {
   dashboard: "Inicio",
   movimientos: "Movimientos",
