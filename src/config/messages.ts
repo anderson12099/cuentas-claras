@@ -75,6 +75,14 @@ export const validationMessages = {
   acreedor: {
     required: "Ingresa el acreedor.",
   },
+  numeroCuotas: {
+    required: "Ingresa el número de cuotas.",
+    positive: "Debe ser mayor que cero.",
+  },
+  tasa: {
+    required: "Ingresa la tasa de interés mensual.",
+    range: "Debe estar entre 0 y 100.",
+  },
 } as const;
 
 export const genericMessages = {
@@ -101,6 +109,7 @@ export const navMessages = {
   dashboard: "Inicio",
   movimientos: "Movimientos",
   deudas: "Deudas",
+  moto: "Moto",
   signOut: "Cerrar sesión",
   addTransaction: "Registrar movimiento",
 } as const;
@@ -167,6 +176,57 @@ export const debtMessages = {
   },
   undo: "Deshacer",
   undone: "Abono anulado.",
+} as const;
+
+export const motorcycleMessages = {
+  title: "Moto",
+  newMotorcycle: "Nueva moto",
+  empty: "Aún no registras una moto financiada.",
+  formTitle: "Nueva moto",
+  fields: {
+    nombre: { label: "Nombre", placeholder: "Ej. Moto Anderson" },
+    valorInicial: { label: "Valor inicial (opcional)", placeholder: "$ 0" },
+    saldoFinanciacion: { label: "Saldo de financiación actual", placeholder: "$ 0" },
+    cuotaPactada: { label: "Cuota pactada", placeholder: "$ 0" },
+    numeroTotalCuotas: { label: "Número total de cuotas", placeholder: "0" },
+    tasaInteresMensual: { label: "Tasa de interés mensual (%)", placeholder: "0.0" },
+    fechaInicio: { label: "Fecha de inicio del crédito" },
+  },
+  submit: "Guardar moto",
+  submitLoading: "Guardando...",
+  detail: {
+    back: "Moto",
+    saldoFinanciacion: "Saldo de financiación",
+    cuotaPactada: "Cuota pactada",
+    cuotasRestantes: (restantes: number, total: number) => `${restantes} de ${total}`,
+    cuotasRestantesLabel: "Cuotas restantes",
+    tasaInteresMensual: "Tasa mensual",
+    fechaInicio: "Inicio del crédito",
+    history: "Historial",
+    historyEmpty: "Aún no registras cuotas ni abonos.",
+    paidBadge: "Pagada",
+    activeBadge: "Activa",
+  },
+  paymentForm: {
+    title: "Registrar pago",
+    tipo: {
+      cuota: "Cuota",
+      abono_capital: "Abono a capital",
+    },
+    fields: {
+      monto: { label: "Monto", placeholder: "$ 0" },
+      fecha: { label: "Fecha" },
+    },
+    submit: "Guardar pago",
+    submitLoading: "Guardando...",
+  },
+  paymentType: {
+    cuota: "Cuota",
+    abono_capital: "Abono a capital",
+  },
+  undo: "Deshacer",
+  undone: "Movimiento anulado.",
+  undoLastOnly: "Solo puedes deshacer el último movimiento registrado de este crédito.",
 } as const;
 
 export const transactionMessages = {

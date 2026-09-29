@@ -1,0 +1,67 @@
+import { notFound } from "next/navigation";
+import { createClient } from "@/lib/supabase/server";
+import { getActiveTitular } from "@/lib/titular";
+import { MotorcycleDetailView } from "@/components/app/motorcycle-detail";
+
+export default async function MotorcycleDetailPage({
+  params,
+}: {
+  params: Promise<{ id: string }>;
+}) {
+  const { id } = await params;
+
+  const supabase = await createClient();
+  const titular = await getActiveTitular(supabase);
+
+  if (!titular) {
+    return (
+      <p className="text-sm text-muted-foreground">
+        No se encontró un titular activo para esta cuenta.
+      </p>
+    );
+  }
+
+  // Filtrar por titular_id además de RLS — mismo criterio que /deudas/[id]:
+  // RLS solo garantiza que la moto pertenezca a algún titular de este login,
+  // no al titular activo seleccionado ahora mismo.
+  const { data: moto } = await supabase
+    .from("motorcycle")
+    .select(
+      "id, nombre, valor_inicial, saldo_financiacion, cuota_pactada, numero_total_cuotas, cuotas_restantes, tasa_interes_mensual, fecha_inicio, estado"
+    )
+    .eq("id", id)
+    .eq("titular_id", titular.id)
+    .maybeSingle();
+
+  if (!moto) {
+    notFound();
+  }
+
+  const { data: payments } = await supabase
+    .from("motorcycle_payment")
+    .select(
+      "id, tipo, monto, fecha, saldo_despues, interes_periodo, capital_periodo, cuotas_restantes_despues, estado"
+    )
+    .eq("motorcycle_id", id)
+    .order("fecha", { ascending: false })
+    .order("created_at", { ascending: false });
+
+  return (
+    <MotorcycleDetailView
+      moto={{
+        ...moto,
+        valor_inicial: moto.valor_inicial != null ? Number(moto.valor_inicial) : null,
+        saldo_financiacion: Number(moto.saldo_financiacion),
+        cuota_pactada: Number(moto.cuota_pactada),
+        tasa_interes_mensual: Number(moto.tasa_interes_mensual),
+      }}
+      payments={(payments ?? []).map((p) => ({
+        ...p,
+        monto: Number(p.monto),
+        saldo_despues: Number(p.saldo_despues),
+        interes_periodo: p.interes_periodo != null ? Number(p.interes_periodo) : null,
+        capital_periodo: p.capital_periodo != null ? Number(p.capital_periodo) : null,
+      }))}
+    />
+  );
+}
