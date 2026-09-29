@@ -257,10 +257,17 @@ export const transactionMessages = {
     type: "Tipo",
     category: "Categoría",
     account: "Cuenta",
+    month: "Mes",
+    allMonths: "Todos los meses",
     search: "Buscar",
     searchPlaceholder: "Buscar por descripción...",
     all: "Todos",
     apply: "Filtrar",
     clear: "Limpiar filtros",
+  },
+  summary: {
+    totalGastos: "Total gastado",
+    totalIngresos: "Total ingresos",
+    byCategory: "Gastos por categoría",
   },
 } as const;

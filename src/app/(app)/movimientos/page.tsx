@@ -2,11 +2,13 @@ import { createClient } from "@/lib/supabase/server";
 import { getActiveTitular } from "@/lib/titular";
 import { TransactionList, type TransactionRow } from "@/components/app/transaction-list";
 import { transactionMessages } from "@/config/messages";
+import { formatCurrency, formatMonthLabel, nextMonthISO } from "@/lib/format";
 
 interface SearchParams {
   tipo?: string;
   categoria?: string;
   cuenta?: string;
+  mes?: string;
   q?: string;
 }
 
@@ -15,7 +17,7 @@ export default async function MovimientosPage({
 }: {
   searchParams: Promise<SearchParams>;
 }) {
-  const { tipo, categoria, cuenta, q } = await searchParams;
+  const { tipo, categoria, cuenta, mes, q } = await searchParams;
 
   const supabase = await createClient();
   const {
@@ -45,11 +47,15 @@ export default async function MovimientosPage({
     .eq("estado", "activo")
     .order("fecha", { ascending: false })
     .order("created_at", { ascending: false })
-    .limit(100);
+    .limit(500);
 
   if (tipo === "gasto" || tipo === "ingreso") query = query.eq("tipo", tipo);
   if (categoria) query = query.eq("category_id", categoria);
   if (cuenta) query = query.eq("account_id", cuenta);
+  // Rango [mes-01, mes+1-01) — evita problemas de huso horario de comparar por string parcial.
+  if (mes) {
+    query = query.gte("fecha", `${mes}-01`).lt("fecha", `${nextMonthISO(mes)}-01`);
+  }
   if (q) query = query.ilike("descripcion", `%${q}%`);
 
   const { data: transactions } = await query;
@@ -64,7 +70,37 @@ export default async function MovimientosPage({
     categoryName: (t.category as unknown as { nombre: string } | null)?.nombre ?? null,
   }));
 
-  const hasFilters = Boolean(tipo || categoria || cuenta || q);
+  // Resumen del conjunto filtrado — independiente del saldo de cuenta (saldo_inicial):
+  // esto es "cuánto gasté/ingresé en este período", no "cuánta plata tengo".
+  const totalGastos = items.filter((t) => t.tipo === "gasto").reduce((s, t) => s + t.monto, 0);
+  const totalIngresos = items
+    .filter((t) => t.tipo === "ingreso")
+    .reduce((s, t) => s + t.monto, 0);
+
+  const gastosPorCategoria = new Map<string, number>();
+  for (const t of items) {
+    if (t.tipo !== "gasto") continue;
+    const key = t.categoryName ?? "Sin categoría";
+    gastosPorCategoria.set(key, (gastosPorCategoria.get(key) ?? 0) + t.monto);
+  }
+  const topCategorias = [...gastosPorCategoria.entries()]
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 6);
+
+  // Agrupar por mes (YYYY-MM) para que el listado siempre muestre a qué mes
+  // pertenece cada bloque, incluso cuando no se filtra por un mes específico.
+  const groups: { monthKey: string; items: TransactionRow[] }[] = [];
+  for (const t of items) {
+    const monthKey = t.fecha.slice(0, 7);
+    const last = groups[groups.length - 1];
+    if (last && last.monthKey === monthKey) {
+      last.items.push(t);
+    } else {
+      groups.push({ monthKey, items: [t] });
+    }
+  }
+
+  const hasFilters = Boolean(tipo || categoria || cuenta || mes || q);
   const selectClass =
     "h-9 rounded-lg border border-input bg-transparent px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50";
 
@@ -100,6 +136,15 @@ export default async function MovimientosPage({
         </select>
 
         <input
+          type="month"
+          name="mes"
+          defaultValue={mes ?? ""}
+          aria-label={transactionMessages.filters.month}
+          title={mes ? undefined : transactionMessages.filters.allMonths}
+          className={selectClass}
+        />
+
+        <input
           type="search"
           name="q"
           defaultValue={q ?? ""}
@@ -123,7 +168,59 @@ export default async function MovimientosPage({
         )}
       </form>
 
-      <TransactionList items={items} />
+      {items.length > 0 && (
+        <div className="grid grid-cols-2 gap-3">
+          <div className="rounded-xl border border-border p-3">
+            <p className="text-xs text-muted-foreground">
+              {transactionMessages.summary.totalGastos}
+            </p>
+            <p className="mt-1 text-lg font-semibold tabular-nums text-foreground">
+              {formatCurrency(totalGastos)}
+            </p>
+          </div>
+          <div className="rounded-xl border border-border p-3">
+            <p className="text-xs text-muted-foreground">
+              {transactionMessages.summary.totalIngresos}
+            </p>
+            <p className="mt-1 text-lg font-semibold tabular-nums text-success">
+              {formatCurrency(totalIngresos)}
+            </p>
+          </div>
+        </div>
+      )}
+
+      {topCategorias.length > 0 && (
+        <div className="rounded-xl border border-border p-3">
+          <p className="mb-2 text-xs font-medium text-muted-foreground">
+            {transactionMessages.summary.byCategory}
+          </p>
+          <ul className="space-y-1.5">
+            {topCategorias.map(([nombre, total]) => (
+              <li key={nombre} className="flex items-center justify-between gap-3 text-sm">
+                <span className="min-w-0 truncate text-foreground">{nombre}</span>
+                <span className="shrink-0 tabular-nums text-muted-foreground">
+                  {formatCurrency(total)}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {groups.length === 0 ? (
+        <TransactionList items={[]} />
+      ) : (
+        <div className="space-y-6">
+          {groups.map((g) => (
+            <div key={g.monthKey}>
+              <h2 className="mb-1 text-sm font-semibold text-foreground">
+                {formatMonthLabel(g.monthKey)}
+              </h2>
+              <TransactionList items={g.items} />
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
