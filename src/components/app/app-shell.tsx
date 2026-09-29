@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Home, Receipt, LogOut } from "lucide-react";
+import { Home, Receipt, Landmark, LogOut } from "lucide-react";
 import { Logo } from "@/components/brand/logo";
 import { Button } from "@/components/ui/button";
 import { AddTransactionFab } from "@/components/app/add-transaction-fab";
@@ -14,7 +14,13 @@ import { signOut } from "@/app/(app)/actions";
 const destinations = [
   { href: "/", label: navMessages.dashboard, icon: Home },
   { href: "/movimientos", label: navMessages.movimientos, icon: Receipt },
+  { href: "/deudas", label: navMessages.deudas, icon: Landmark },
 ] as const;
+
+/** "/deudas" también debe verse activo en "/deudas/<id>" (detalle). */
+function isActive(pathname: string, href: string): boolean {
+  return href === "/" ? pathname === "/" : pathname === href || pathname.startsWith(`${href}/`);
+}
 
 interface AccountOption {
   id: string;
@@ -64,7 +70,7 @@ export function AppShell({
               href={d.href}
               className={cn(
                 "rounded-lg px-3 py-1.5 text-sm font-medium transition-colors",
-                pathname === d.href
+                isActive(pathname, d.href)
                   ? "bg-accent text-accent-foreground"
                   : "text-muted-foreground hover:text-foreground"
               )}
@@ -87,7 +93,7 @@ export function AppShell({
       <nav className="fixed inset-x-0 bottom-0 z-30 flex items-center justify-around border-t border-border bg-background py-2 md:hidden">
         {destinations.map((d) => {
           const Icon = d.icon;
-          const active = pathname === d.href;
+          const active = isActive(pathname, d.href);
           return (
             <Link
               key={d.href}

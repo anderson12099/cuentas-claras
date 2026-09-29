@@ -72,6 +72,9 @@ export const validationMessages = {
   fecha: {
     required: "Selecciona una fecha.",
   },
+  acreedor: {
+    required: "Ingresa el acreedor.",
+  },
 } as const;
 
 export const genericMessages = {
@@ -97,6 +100,7 @@ export const titularMessages = {
 export const navMessages = {
   dashboard: "Inicio",
   movimientos: "Movimientos",
+  deudas: "Deudas",
   signOut: "Cerrar sesión",
   addTransaction: "Registrar movimiento",
 } as const;
@@ -110,6 +114,58 @@ export const dashboardMessages = {
   recentTitle: "Últimos movimientos",
   recentEmpty: "Aún no registras movimientos — toca \"+\" para el primero.",
   viewAll: "Ver todos",
+} as const;
+
+export const debtMessages = {
+  title: "Deudas",
+  newDebt: "Nueva deuda",
+  empty: "Aún no registras deudas.",
+  active: "Activas",
+  paid: "Pagadas",
+  progress: (pagado: string, total: string) => `${pagado} de ${total}`,
+  formTitle: "Nueva deuda",
+  fields: {
+    acreedor: { label: "Acreedor", placeholder: "Ej. Bancolombia" },
+    montoInicial: { label: "Monto inicial", placeholder: "$ 0" },
+    fechaInicio: { label: "Fecha de inicio" },
+    fechaVencimiento: { label: "Fecha de vencimiento (opcional)" },
+    cuotaPactada: { label: "Cuota pactada (opcional)", placeholder: "$ 0" },
+    frecuencia: { label: "Frecuencia (opcional)" },
+  },
+  frequency: {
+    semanal: "Semanal",
+    quincenal: "Quincenal",
+    mensual: "Mensual",
+    unico: "Pago único",
+  },
+  submit: "Guardar deuda",
+  submitLoading: "Guardando...",
+  detail: {
+    saldoPendiente: "Saldo pendiente",
+    montoInicial: "Monto inicial",
+    cuotaPactada: "Cuota pactada",
+    frecuencia: "Frecuencia",
+    fechaInicio: "Inicio",
+    fechaVencimiento: "Vencimiento",
+    history: "Abonos",
+    historyEmpty: "Aún no registras abonos.",
+    registerPayment: "Registrar abono",
+    markPaid: "Marcar como pagada",
+    markPaidConfirm: "¿Marcar esta deuda como pagada? Su historial de abonos se conserva.",
+    paidBadge: "Pagada",
+    activeBadge: "Activa",
+  },
+  paymentForm: {
+    title: "Registrar abono",
+    fields: {
+      monto: { label: "Monto del abono", placeholder: "$ 0" },
+      fecha: { label: "Fecha" },
+    },
+    submit: "Guardar abono",
+    submitLoading: "Guardando...",
+  },
+  undo: "Deshacer",
+  undone: "Abono anulado.",
 } as const;
 
 export const transactionMessages = {
