@@ -309,8 +309,39 @@ actualizan de forma incremental — no es necesario llenarlos todos de una sola 
   - **Pendiente antes de dar el módulo por probado**: correr `0005` en Supabase y hacer una
     pasada real de crear una deuda + registrar/anular un abono + marcarla pagada en
     `npm run dev`.
-- **Siguiente paso recomendado**: que el usuario corra las migraciones `0003`/`0004`/`0005`
-  pendientes en Supabase (si no lo ha hecho ya) y pruebe en `npm run dev`: registro rápido,
-  cambiar/crear titular, y el flujo completo de deudas. Con eso, el módulo de **moto**
-  (financiación + abonos a capital, también MVP según `00-plan-trabajo.md` §7) es la pieza que
-  falta para cerrar el MVP completo.
+- **Módulo de moto** (**MVP**, 2026-09-29) en `mergeCalidad`, commit `7e55caf`, sin push. Sigue
+  `docs/05-requisitos-funcionales.md` y el caso de uso 11/11b:
+  - `0006_motorcycle_functions.sql` (**pendiente de correr en el SQL Editor de Supabase**, igual
+    que las anteriores): agrega `motorcycle.cuotas_restantes` y dos funciones de Postgres —
+    `register_motorcycle_payment` (interés/capital de una cuota, o abono a capital con recálculo
+    de **plazo** — la cuota pactada nunca cambia, decisión del usuario del 2026-09-13 — usando la
+    fórmula estándar de anualidad) y `undo_motorcycle_payment` (revierte solo el último
+    movimiento, nunca borrado físico). **RECOMENDACIÓN técnica**: se implementó como función de
+    Postgres en vez de una Edge Function real (que sí proponía `07-arquitectura-tecnologica.md`)
+    porque da la misma garantía de "saldo calculado en backend" sin agregar un paso de despliegue
+    (`supabase functions deploy`) al flujo que el usuario ya tiene (pegar SQL en el editor).
+  - `/moto` y `/moto/[id]`: mismo patrón que deudas (lista con progreso, detalle con historial,
+    formulario de pago con chip cuota/abono_capital, deshacer, botón de volver).
+  - **Datos reales del Excel para poblar este módulo — HECHO, extraído directamente de
+    `docs/Deuda_Aleja.xlsx` hoja "Deuda Moto" (leído en el equipo del usuario, sin subirlo)**:
+    la hoja resulta ser un historial de pagos reales (no una tabla teórica limpia — la tasa
+    efectiva mes a mes varía, p. ej. 1.35% al inicio y hasta ~2% más adelante, señal de pagos
+    irregulares/extra ya aplicados). Dos fechas ancla confirmadas en las celdas (no en el nombre
+    del mes, que se repite sin año): fila 15 = enero **2026**, fila 33 = julio **2026**. Cuota
+    pactada constante en la primera tabla: **$225.000**. Saldo inicial del crédito (fila 1,
+    "NOVIEMBRE"): **$7.800.000**. Bajo el ancla de julio 2026, la fila de **septiembre 2026**
+    (la más cercana a "hoy") muestra saldo inicial **$2.942.653,42** → saldo final
+    **$2.776.356,45**. Hay además una **segunda tabla** (filas 51-56 de la hoja) con un crédito
+    residual separado de $800.000 a 5 cuotas — sin fecha ancla propia, no se sabe si ya se pagó,
+    está en curso, o es un crédito distinto (SOAT/pase/GPS, que la hoja trae como préstamos
+    aparte en columnas I-L). **No se insertó ningún dato en la base de datos todavía** —
+    corresponde a información financiera real del usuario y las cifras de "saldo actual" tienen
+    ambigüedad real (qué fila es literalmente "hoy", y qué es la segunda tabla) que no se debe
+    resolver por supuesto propio (regla 2 de `CLAUDE.md`). Se le presentaron estos hallazgos al
+    usuario para que confirme los valores exactos antes de crear el registro en `/moto`.
+- **Siguiente paso recomendado**: que el usuario corra las migraciones `0003`-`0006` pendientes
+  en Supabase (si no lo ha hecho ya), confirme los datos reales de la moto (punto anterior) para
+  crear el crédito en `/moto`, y pruebe en `npm run dev` el flujo completo: registro rápido,
+  cambiar/crear titular, deudas, y moto (cuota + abono a capital). Con los cuatro módulos
+  construidos, el MVP declarado en `00-plan-trabajo.md` §7 está funcionalmente completo a falta
+  de esa prueba real end-to-end.
