@@ -349,11 +349,21 @@ actualizan de forma incremental — no es necesario llenarlos todos de una sola 
     inicio: **2024-11-01** — **INTERPRETACIÓN**, no confirmada explícitamente por el usuario
     (se calculó contando 14 filas hacia atrás desde el ancla real de enero 2026 encontrada en la
     celda A15); si el usuario da la fecha real más adelante, se ajusta sin impacto en ningún
-    cálculo (es solo informativa). **Aún no se ha creado el registro** — el usuario debe correr
-    `0006_motorcycle_functions.sql` y usar el formulario "Nueva moto" con estos valores.
-- **Siguiente paso recomendado**: que el usuario corra las migraciones `0003`-`0006` pendientes
-  en Supabase (si no lo ha hecho ya), cree el crédito real de la moto en `/moto` con los valores
-  confirmados arriba, y pruebe en `npm run dev` el flujo completo: registro rápido, cambiar/crear
-  titular, deudas, y moto (cuota + abono a capital). Con los cuatro módulos
+    cálculo (es solo informativa).
+  - **Registro sembrado por migración, no por formulario (2026-09-29)**: el usuario esperaba que
+    el dato ya extraído del Excel apareciera directamente en `/moto`, sin volver a escribirlo a
+    mano — mismo patrón que las migraciones anteriores (pegar SQL en el editor, sin usar el
+    formulario). `0007_seed_motorcycle_anderson.sql` inserta el registro real ("Moto Anderson")
+    con los valores confirmados arriba, ubicando al titular por `nombre = 'Anderson'` (no por
+    `auth.uid()`, que no está disponible en el SQL Editor de Supabase — corre como rol
+    superusuario). La migración valida que exista exactamente un titular con ese nombre (falla
+    con un mensaje claro si hay cero o más de uno) y es idempotente: si ya existe una moto
+    llamada "Moto Anderson" para ese titular, no inserta de nuevo. Requiere haber corrido
+    `0006_motorcycle_functions.sql` antes (agrega la columna `cuotas_restantes` usada aquí). El
+    formulario "Nueva moto" sigue disponible para registrar motos adicionales manualmente.
+- **Siguiente paso recomendado**: que el usuario corra las migraciones `0003`-`0007` pendientes
+  en Supabase (si no lo ha hecho ya) — con `0007` el crédito real de la moto aparece en `/moto`
+  automáticamente, sin usar el formulario — y pruebe en `npm run dev` el flujo completo: registro
+  rápido, cambiar/crear titular, deudas, y moto (cuota + abono a capital). Con los cuatro módulos
   construidos, el MVP declarado en `00-plan-trabajo.md` §7 está funcionalmente completo a falta
   de esa prueba real end-to-end.
