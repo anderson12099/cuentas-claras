@@ -250,6 +250,13 @@ export const transactionMessages = {
   saved: (monto: string) => `Guardado — ${monto}`,
   undo: "Deshacer",
   undone: "Movimiento anulado.",
+  list: {
+    undo: "Anular",
+    undoLoading: "Anulando...",
+    undoConfirm:
+      "¿Anular este movimiento? No se borra — queda en el historial marcado como anulado, y deja de contar en los totales.",
+    undoError: "No se pudo anular el movimiento.",
+  },
   empty: "No hay movimientos con estos filtros.",
   noAccounts:
     "Este titular todavía no tiene cuentas activas — crea una antes de registrar un movimiento.",
