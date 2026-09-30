@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Home, Receipt, Landmark, Bike, LogOut } from "lucide-react";
+import { Home, Receipt, Landmark, Bike, PiggyBank, LogOut } from "lucide-react";
 import { Logo } from "@/components/brand/logo";
 import { Button } from "@/components/ui/button";
 import { AddTransactionFab } from "@/components/app/add-transaction-fab";
@@ -16,6 +16,7 @@ const destinations = [
   { href: "/movimientos", label: navMessages.movimientos, icon: Receipt },
   { href: "/deudas", label: navMessages.deudas, icon: Landmark },
   { href: "/moto", label: navMessages.moto, icon: Bike },
+  { href: "/ahorros", label: navMessages.ahorros, icon: PiggyBank },
 ] as const;
 
 /** "/deudas" también debe verse activo en "/deudas/<id>" (detalle). */

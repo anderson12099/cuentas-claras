@@ -110,6 +110,7 @@ export const navMessages = {
   movimientos: "Movimientos",
   deudas: "Deudas",
   moto: "Moto",
+  ahorros: "Ahorros",
   signOut: "Cerrar sesión",
   addTransaction: "Registrar movimiento",
 } as const;
@@ -277,4 +278,52 @@ export const transactionMessages = {
     totalIngresos: "Total ingresos",
     byCategory: "Gastos por categoría",
   },
+} as const;
+
+export const savingsMessages = {
+  title: "Ahorros",
+  newGoal: "Nueva meta",
+  empty: "Aún no tienes una meta de ahorro.",
+  formTitle: "Nueva meta de ahorro",
+  fields: {
+    nombre: { label: "Nombre", placeholder: "Ej. Colchón de emergencia" },
+    montoObjetivo: { label: "Monto objetivo", placeholder: "$ 0" },
+    fechaObjetivo: { label: "Fecha objetivo (opcional)" },
+  },
+  submit: "Guardar meta",
+  submitLoading: "Guardando...",
+  detail: {
+    saved: "Ahorrado",
+    goal: "Meta",
+    progress: (ahorrado: string, objetivo: string) => `${ahorrado} de ${objetivo}`,
+    fechaObjetivo: "Fecha objetivo",
+    suggestedContribution: (monto: string) =>
+      `Aporte sugerido: ${monto}/mes para llegar a tiempo (cálculo informativo, no es asesoría financiera).`,
+    markDone: "Marcar como cumplida",
+    markDoneConfirm: "¿Marcar esta meta como cumplida? Su historial se conserva.",
+    doneBadge: "Cumplida",
+    activeBadge: "Activa",
+    history: "Aportes y retiros",
+    historyEmpty: "Aún no registras aportes ni retiros.",
+  },
+  contributionForm: {
+    title: "Registrar aporte o retiro",
+    tipo: {
+      aporte: "Aporte",
+      retiro: "Retiro",
+    },
+    fields: {
+      monto: { label: "Monto", placeholder: "$ 0" },
+      fecha: { label: "Fecha" },
+    },
+    submit: "Guardar",
+    submitLoading: "Guardando...",
+  },
+  contributionType: {
+    aporte: "Aporte",
+    retiro: "Retiro",
+  },
+  undo: "Anular",
+  undoLoading: "Anulando...",
+  undoConfirm: "¿Anular este movimiento? No se borra — queda en el historial marcado como anulado.",
 } as const;

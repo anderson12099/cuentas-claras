@@ -349,45 +349,57 @@ actualizan de forma incremental — no es necesario llenarlos todos de una sola 
     inicio: **2024-11-01** — **INTERPRETACIÓN**, no confirmada explícitamente por el usuario
     (se calculó contando 14 filas hacia atrás desde el ancla real de enero 2026 encontrada en la
     celda A15); si el usuario da la fecha real más adelante, se ajusta sin impacto en ningún
-    cálculo (es solo informativa).
-  - **Registro sembrado por migración, no por formulario (2026-09-29)**: el usuario esperaba que
-    el dato ya extraído del Excel apareciera directamente en `/moto`, sin volver a escribirlo a
-    mano — mismo patrón que las migraciones anteriores (pegar SQL en el editor, sin usar el
-    formulario).
-  - **Corrección de titular y de saldo (2026-09-30)**: el primer intento de `0007` (buscando un
-    titular "Anderson") falló porque no existe ningún titular con ese nombre. El usuario aclaró
-    que **el crédito de la moto es de Alejandra** — coherente con que el propio archivo se llama
-    `Deuda_Aleja.xlsx`, dato que ya estaba ahí desde el principio y no se había cruzado con este
-    módulo. Además corrigió: van en la **cuota 36** (no 34) a septiembre 2026, así que el saldo
-    actual es el **saldo final** de esa fila del Excel — **$2.776.356,45** (después de pagar la
-    cuota de septiembre) — no el saldo inicial de esa fila ($2.942.653,42, que se había usado
-    antes por error) y quedan **14 cuotas restantes** (50 − 36). `0007_seed_motorcycle_alejandra.sql`
-    reemplaza el intento anterior: inserta "Moto Alejandra" con estos valores corregidos,
-    ubicando al titular con `trim(lower(nombre)) = 'alejandra'` (comparación sin distinguir
-    mayúsculas/espacios, para no volver a fallar por una diferencia de formato en el nombre
-    guardado — `auth.uid()` sigue sin estar disponible en el SQL Editor de Supabase, que corre
-    como rol superusuario). Valida que exista exactamente un titular así (falla con mensaje claro
-    si hay cero o más de uno) y es idempotente: si ya existe una moto "Moto Alejandra" para ese
-    titular, no inserta de nuevo. Requiere haber corrido `0006_motorcycle_functions.sql` antes
-    (agrega la columna `cuotas_restantes` usada aquí). El formulario "Nueva moto" sigue
-    disponible para registrar motos adicionales manualmente (p. ej. si Anderson también termina
-    teniendo una).
-- **Anular movimientos desde la lista (2026-09-29)**: antes "Deshacer" solo existía en el
-  snackbar justo después de registrar un movimiento — no había forma de corregir un error
-  notado más tarde. Se agregó un botón "Anular" por fila en `TransactionList` (dashboard y
-  `/movimientos`), con confirmación explícita, reutilizando `undoTransaction` (anulación
-  lógica, nunca borrado físico — regla 17). Deudas y moto ya tenían su propio "Deshacer", pero
-  solo para el último abono/cuota — no existe todavía una forma de anular una deuda o un
-  crédito de moto completo si se creó por error.
-- **Filtro de mes y resumen en /movimientos (2026-09-29)**: el usuario aclaró que necesita
-  llevar el registro mensual (fecha, categoría, descripción, valor) y ver el total gastado —
-  un concepto distinto del saldo de cuenta (que depende de `saldo_inicial`, hoy fijo en $0 y
-  sin UI para editarlo — sigue siendo un hueco real, documentado, no resuelto). Se agregó
-  filtro por mes, agrupación visual del listado por mes, y tarjetas de total gastado/ingresos +
-  desglose por categoría, todo calculado sobre el conjunto filtrado.
-- **Siguiente paso recomendado**: que el usuario corra las migraciones `0003`-`0007` pendientes
-  en Supabase (si no lo ha hecho ya) — con `0007` el crédito real de la moto de Alejandra
-  aparece en `/moto` automáticamente, sin usar el formulario — y pruebe en `npm run dev` el
-  flujo completo: registro rápido, cambiar/crear titular, deudas, y moto (cuota + abono a
-  capital). Con los cuatro módulos construidos, el MVP declarado en `00-plan-trabajo.md` §7
-  está funcionalmente completo a falta de esa prueba real end-to-end.
+    cálculo (es solo informativa). **Aún no se ha creado el registro** — el usuario debe correr
+    `0006_motorcycle_functions.sql` y usar el formulario "Nueva moto" con estos valores.
+- **Filtro de mes y resumen en `/movimientos`** (2026-09-29), en `mergeCalidad`, commit
+  `89cdb7c`, sin push. El usuario aclaró que lo que necesita de este módulo no es precisión de
+  saldo de cuenta (eso requiere un saldo inicial que hoy no tiene UI para editarse) sino
+  seguimiento mensual simple: fecha, categoría, descripción, valor y totales. Se agregó filtro
+  de mes (`?mes=YYYY-MM`, por defecto el mes actual), tarjetas de total gastado/total ingresos
+  y un desglose de gasto por categoría (top 6), todo calculado sobre los mismos movimientos ya
+  filtrados — agrupación por mes contigua en la lista para cuando se ve "todos los meses".
+- **Anular movimientos desde la lista** (2026-09-29), en `mergeCalidad`, commit `fddcac2`, sin
+  push. El usuario pidió poder corregir un registro equivocado. Se agregó un botón "Anular" por
+  fila en `/movimientos` (no solo para el último registrado, como ya existía en deudas/moto):
+  confirmación → `UPDATE estado='anulado'` — nunca `DELETE` físico (regla 17), el movimiento
+  queda en el historial pero deja de sumar en los totales.
+- **Corrección de titular y de saldo de la moto (2026-09-30)**: el usuario corrigió dos datos
+  del módulo de moto poblado el 2026-09-29: (1) el crédito es de **Alejandra**, no de Anderson
+  (consistente con que el archivo fuente se llama `Deuda_Aleja.xlsx`); (2) la cuota real a hoy
+  es la **36**, no la 34, y el saldo a usar es el saldo **final** de la fila de septiembre 2026
+  (**$2.776.356,45**), no el saldo inicial de esa fila ($2.942.653,42) — con eso, cuotas
+  restantes = **14** (50 − 36), no 16. Migración reescrita como
+  `0007_seed_motorcycle_alejandra.sql` (reemplaza a la versión anterior "Anderson", que se
+  eliminó), con matching de titular insensible a mayúsculas/espacios
+  (`trim(lower(nombre)) = 'alejandra'`). **Bloqueado**: al intentar correr esta migración, el
+  usuario confirmó que la tabla `titular` hoy solo tiene un registro, llamado **"Jhon anderson"**
+  (el nombre completo tal cual se escribió en el registro, en vez de "Anderson") — **Alejandra
+  todavía no existe como titular**. Antes de poder correr `0007`, el usuario debe crear a
+  Alejandra desde el selector de titular de la app ("Agregar titular"). Pendiente sin resolver:
+  si renombrar "Jhon anderson" a algo más corto — no bloquea el avance, se deja como está por
+  ahora (regla 6 de CLAUDE.md).
+- **Módulo de ahorros** (**MVP**, 2026-09-30) en `mergeCalidad`, pendiente de commit. Sigue
+  `docs/04-casos-de-uso.md` casos 13/14 (MVP = una sola meta simple, sin lista de metas):
+  - `0008_savings_trigger.sql` (**pendiente de correr en el SQL Editor de Supabase**, después de
+    `0003`-`0007`): agrega `savings_goal.total_ahorrado` (no estaba en el esquema inicial) y un
+    trigger (`apply_savings_contribution`, mismo patrón que `0005_debt_trigger.sql`) que lo
+    mantiene al insertar o anular un `savings_contribution` — nunca se calcula en el server
+    action ni en el cliente. Un retiro que dejaría el total en negativo lo rechaza el trigger
+    con una excepción de Postgres, que el server action propaga tal cual al usuario.
+  - `/ahorros`: si el titular activo no tiene una meta, muestra el formulario "Nueva meta"
+    (nombre, monto objetivo, fecha objetivo opcional); si ya tiene una, muestra progreso,
+    formulario de aporte/retiro (chip de tipo), "aporte sugerido" (`restante / meses restantes
+    hasta la fecha objetivo`, **explícitamente marcado como cálculo informativo, no asesoría
+    financiera** — regla 16), historial de aportes/retiros con "Anular" por fila, y "Marcar como
+    cumplida".
+  - **Pendiente antes de dar el módulo por probado**: correr `0008` en Supabase y hacer una
+    pasada real de crear una meta + registrar aporte/retiro + anular + marcar cumplida en
+    `npm run dev`.
+- **Siguiente paso recomendado**: que el usuario (1) cree a **Alejandra** como titular desde el
+  selector de la app para desbloquear `0007_seed_motorcycle_alejandra.sql`; (2) corra las
+  migraciones `0003`-`0008` pendientes en Supabase (si no lo ha hecho ya); (3) pruebe en
+  `npm run dev` el flujo completo: registro rápido, cambiar/crear titular, deudas, moto (cuota +
+  abono a capital), movimientos (filtro de mes + anular) y ahorros (meta + aporte/retiro).
+  Con los cinco módulos construidos (movimientos, deudas, moto, titulares, ahorros), el MVP
+  declarado en `00-plan-trabajo.md` §7 está funcionalmente completo a falta de esa prueba real
+  end-to-end y de la migración de datos de Alejandra.
