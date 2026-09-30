@@ -353,17 +353,41 @@ actualizan de forma incremental — no es necesario llenarlos todos de una sola 
   - **Registro sembrado por migración, no por formulario (2026-09-29)**: el usuario esperaba que
     el dato ya extraído del Excel apareciera directamente en `/moto`, sin volver a escribirlo a
     mano — mismo patrón que las migraciones anteriores (pegar SQL en el editor, sin usar el
-    formulario). `0007_seed_motorcycle_anderson.sql` inserta el registro real ("Moto Anderson")
-    con los valores confirmados arriba, ubicando al titular por `nombre = 'Anderson'` (no por
-    `auth.uid()`, que no está disponible en el SQL Editor de Supabase — corre como rol
-    superusuario). La migración valida que exista exactamente un titular con ese nombre (falla
-    con un mensaje claro si hay cero o más de uno) y es idempotente: si ya existe una moto
-    llamada "Moto Anderson" para ese titular, no inserta de nuevo. Requiere haber corrido
-    `0006_motorcycle_functions.sql` antes (agrega la columna `cuotas_restantes` usada aquí). El
-    formulario "Nueva moto" sigue disponible para registrar motos adicionales manualmente.
+    formulario).
+  - **Corrección de titular y de saldo (2026-09-30)**: el primer intento de `0007` (buscando un
+    titular "Anderson") falló porque no existe ningún titular con ese nombre. El usuario aclaró
+    que **el crédito de la moto es de Alejandra** — coherente con que el propio archivo se llama
+    `Deuda_Aleja.xlsx`, dato que ya estaba ahí desde el principio y no se había cruzado con este
+    módulo. Además corrigió: van en la **cuota 36** (no 34) a septiembre 2026, así que el saldo
+    actual es el **saldo final** de esa fila del Excel — **$2.776.356,45** (después de pagar la
+    cuota de septiembre) — no el saldo inicial de esa fila ($2.942.653,42, que se había usado
+    antes por error) y quedan **14 cuotas restantes** (50 − 36). `0007_seed_motorcycle_alejandra.sql`
+    reemplaza el intento anterior: inserta "Moto Alejandra" con estos valores corregidos,
+    ubicando al titular con `trim(lower(nombre)) = 'alejandra'` (comparación sin distinguir
+    mayúsculas/espacios, para no volver a fallar por una diferencia de formato en el nombre
+    guardado — `auth.uid()` sigue sin estar disponible en el SQL Editor de Supabase, que corre
+    como rol superusuario). Valida que exista exactamente un titular así (falla con mensaje claro
+    si hay cero o más de uno) y es idempotente: si ya existe una moto "Moto Alejandra" para ese
+    titular, no inserta de nuevo. Requiere haber corrido `0006_motorcycle_functions.sql` antes
+    (agrega la columna `cuotas_restantes` usada aquí). El formulario "Nueva moto" sigue
+    disponible para registrar motos adicionales manualmente (p. ej. si Anderson también termina
+    teniendo una).
+- **Anular movimientos desde la lista (2026-09-29)**: antes "Deshacer" solo existía en el
+  snackbar justo después de registrar un movimiento — no había forma de corregir un error
+  notado más tarde. Se agregó un botón "Anular" por fila en `TransactionList` (dashboard y
+  `/movimientos`), con confirmación explícita, reutilizando `undoTransaction` (anulación
+  lógica, nunca borrado físico — regla 17). Deudas y moto ya tenían su propio "Deshacer", pero
+  solo para el último abono/cuota — no existe todavía una forma de anular una deuda o un
+  crédito de moto completo si se creó por error.
+- **Filtro de mes y resumen en /movimientos (2026-09-29)**: el usuario aclaró que necesita
+  llevar el registro mensual (fecha, categoría, descripción, valor) y ver el total gastado —
+  un concepto distinto del saldo de cuenta (que depende de `saldo_inicial`, hoy fijo en $0 y
+  sin UI para editarlo — sigue siendo un hueco real, documentado, no resuelto). Se agregó
+  filtro por mes, agrupación visual del listado por mes, y tarjetas de total gastado/ingresos +
+  desglose por categoría, todo calculado sobre el conjunto filtrado.
 - **Siguiente paso recomendado**: que el usuario corra las migraciones `0003`-`0007` pendientes
-  en Supabase (si no lo ha hecho ya) — con `0007` el crédito real de la moto aparece en `/moto`
-  automáticamente, sin usar el formulario — y pruebe en `npm run dev` el flujo completo: registro
-  rápido, cambiar/crear titular, deudas, y moto (cuota + abono a capital). Con los cuatro módulos
-  construidos, el MVP declarado en `00-plan-trabajo.md` §7 está funcionalmente completo a falta
-  de esa prueba real end-to-end.
+  en Supabase (si no lo ha hecho ya) — con `0007` el crédito real de la moto de Alejandra
+  aparece en `/moto` automáticamente, sin usar el formulario — y pruebe en `npm run dev` el
+  flujo completo: registro rápido, cambiar/crear titular, deudas, y moto (cuota + abono a
+  capital). Con los cuatro módulos construidos, el MVP declarado en `00-plan-trabajo.md` §7
+  está funcionalmente completo a falta de esa prueba real end-to-end.
