@@ -1,8 +1,10 @@
+import { Download } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { getActiveTitular } from "@/lib/titular";
 import { TransactionList, type TransactionRow } from "@/components/app/transaction-list";
+import { fetchFilteredTransactions } from "@/lib/transactions";
 import { transactionMessages } from "@/config/messages";
-import { formatCurrency, formatMonthLabel, nextMonthISO } from "@/lib/format";
+import { formatCurrency, formatMonthLabel } from "@/lib/format";
 
 interface SearchParams {
   tipo?: string;
@@ -38,37 +40,13 @@ export default async function MovimientosPage({
     supabase.from("category").select("id, nombre").eq("user_id", user.id).order("nombre"),
   ]);
 
-  let query = supabase
-    .from("transaction")
-    .select(
-      "id, tipo, monto, fecha, descripcion, account:account_id(nombre), category:category_id(nombre)"
-    )
-    .eq("titular_id", titular.id)
-    .eq("estado", "activo")
-    .order("fecha", { ascending: false })
-    .order("created_at", { ascending: false })
-    .limit(500);
-
-  if (tipo === "gasto" || tipo === "ingreso") query = query.eq("tipo", tipo);
-  if (categoria) query = query.eq("category_id", categoria);
-  if (cuenta) query = query.eq("account_id", cuenta);
-  // Rango [mes-01, mes+1-01) — evita problemas de huso horario de comparar por string parcial.
-  if (mes) {
-    query = query.gte("fecha", `${mes}-01`).lt("fecha", `${nextMonthISO(mes)}-01`);
-  }
-  if (q) query = query.ilike("descripcion", `%${q}%`);
-
-  const { data: transactions } = await query;
-
-  const items: TransactionRow[] = (transactions ?? []).map((t) => ({
-    id: t.id,
-    tipo: t.tipo,
-    monto: Number(t.monto),
-    fecha: t.fecha,
-    descripcion: t.descripcion,
-    accountName: (t.account as unknown as { nombre: string } | null)?.nombre ?? "—",
-    categoryName: (t.category as unknown as { nombre: string } | null)?.nombre ?? null,
-  }));
+  const items: TransactionRow[] = await fetchFilteredTransactions(supabase, titular.id, {
+    tipo,
+    categoria,
+    cuenta,
+    mes,
+    q,
+  });
 
   // Resumen del conjunto filtrado — independiente del saldo de cuenta (saldo_inicial):
   // esto es "cuánto gasté/ingresé en este período", no "cuánta plata tengo".
@@ -104,9 +82,31 @@ export default async function MovimientosPage({
   const selectClass =
     "h-9 rounded-lg border border-input bg-transparent px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50";
 
+  // El export respeta exactamente los filtros activos (mismos parámetros que
+  // ya trae la URL de la página) — así el CSV siempre coincide con lo que se
+  // está viendo en pantalla.
+  const exportParams = new URLSearchParams();
+  if (tipo) exportParams.set("tipo", tipo);
+  if (categoria) exportParams.set("categoria", categoria);
+  if (cuenta) exportParams.set("cuenta", cuenta);
+  if (mes) exportParams.set("mes", mes);
+  if (q) exportParams.set("q", q);
+  const exportHref = `/movimientos/export${exportParams.size > 0 ? `?${exportParams.toString()}` : ""}`;
+
   return (
     <div className="space-y-4">
-      <h1 className="text-xl font-semibold tracking-tight text-foreground">Movimientos</h1>
+      <div className="flex items-center justify-between gap-3">
+        <h1 className="text-xl font-semibold tracking-tight text-foreground">Movimientos</h1>
+        {items.length > 0 && (
+          <a
+            href={exportHref}
+            className="flex shrink-0 items-center gap-1.5 text-sm font-medium text-muted-foreground underline underline-offset-2 hover:text-foreground"
+          >
+            <Download className="size-3.5" aria-hidden="true" />
+            {transactionMessages.filters.export}
+          </a>
+        )}
+      </div>
 
       {/* Filtros combinables vía querystring — sin JS, funciona con
           navegación normal y es fácil de enlazar (docs/09-experiencia-usuario.md §3.2). */}

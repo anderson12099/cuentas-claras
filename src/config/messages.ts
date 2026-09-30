@@ -272,6 +272,7 @@ export const transactionMessages = {
     all: "Todos",
     apply: "Filtrar",
     clear: "Limpiar filtros",
+    export: "Exportar CSV",
   },
   summary: {
     totalGastos: "Total gastado",

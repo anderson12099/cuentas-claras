@@ -395,11 +395,35 @@ actualizan de forma incremental — no es necesario llenarlos todos de una sola 
   - **Pendiente antes de dar el módulo por probado**: correr `0008` en Supabase y hacer una
     pasada real de crear una meta + registrar aporte/retiro + anular + marcar cumplida en
     `npm run dev`.
-- **Siguiente paso recomendado**: que el usuario (1) cree a **Alejandra** como titular desde el
-  selector de la app para desbloquear `0007_seed_motorcycle_alejandra.sql`; (2) corra las
-  migraciones `0003`-`0008` pendientes en Supabase (si no lo ha hecho ya); (3) pruebe en
+- **Alejandra ya existe como titular (2026-09-30)**: el usuario confirmó por captura de
+  `select id, nombre, user_id, created_at from titular order by created_at;` que ya hay dos
+  titulares bajo el login: **"Jhon andersor"** (el primero, creado automáticamente al
+  registrarse — con una errata, no "Jhon anderson" como se pensaba antes) y **"Alejandra"**
+  (creado el 2026-09-30 desde el switcher). Con esto, `0007_seed_motorcycle_alejandra.sql`
+  (que hace match por `trim(lower(nombre)) = 'alejandra'`) queda desbloqueada — el usuario debe
+  correrla en el SQL Editor de Supabase.
+- **Exportación CSV de movimientos** (**MVP**, 2026-09-30) en `mergeCalidad`, pendiente de
+  commit. Cierra el caso de uso 21 (`docs/04-casos-de-uso.md`: "Exportar información — MVP (CSV
+  básico)"), el único punto de la Fase 1 del roadmap (`13-plan-desarrollo-roadmap.md`) que
+  faltaba de los módulos ya construidos:
+  - `src/lib/transactions.ts` (nuevo): extrae la consulta filtrada de `/movimientos` (tipo,
+    categoría, cuenta, mes, texto) a un único helper, usado tanto por la página como por el
+    export — evita que ambos se desalineen si un filtro cambia.
+  - `GET /movimientos/export` (nuevo, `route.ts`): genera el CSV con los mismos filtros activos
+    en la URL (mismo `titular_id` + `estado='activo'` de siempre). Solo exporta movimientos
+    **activos** — nunca anulados —, que es la forma más simple de cumplir el criterio de
+    aceptación del caso 21 ("el archivo exportado distingue movimientos activos de anulados"):
+    al no incluir nunca anulados, no hace falta una columna de estado para distinguirlos.
+    Incluye BOM UTF-8 para que Excel en Windows muestre bien tildes/ñ.
+  - Botón "Exportar CSV" en `/movimientos`, junto al título, que arma el link respetando los
+    filtros con los que se está viendo la lista en ese momento.
+- **Siguiente paso recomendado**: que el usuario (1) corra `0007_seed_motorcycle_alejandra.sql`
+  en Supabase (Alejandra ya existe como titular, así que debería insertar la moto sin error);
+  (2) corra las migraciones `0003`-`0008` pendientes si no lo ha hecho ya; (3) pruebe en
   `npm run dev` el flujo completo: registro rápido, cambiar/crear titular, deudas, moto (cuota +
-  abono a capital), movimientos (filtro de mes + anular) y ahorros (meta + aporte/retiro).
-  Con los cinco módulos construidos (movimientos, deudas, moto, titulares, ahorros), el MVP
-  declarado en `00-plan-trabajo.md` §7 está funcionalmente completo a falta de esa prueba real
-  end-to-end y de la migración de datos de Alejandra.
+  abono a capital), movimientos (filtro de mes, anular, exportar CSV) y ahorros (meta +
+  aporte/retiro). Con los cinco módulos del MVP construidos y la exportación CSV cerrada, la
+  Fase 1 declarada en `13-plan-desarrollo-roadmap.md` está funcionalmente completa a falta de
+  esa prueba real end-to-end. Pendiente fuera de alcance inmediato pero señalado en
+  `06-requisitos-no-funcionales.md` como **MVP**: pruebas unitarias de las funciones críticas de
+  cálculo (saldo, amortización de la moto) y CI/CD — ninguna de las dos se ha empezado todavía.
