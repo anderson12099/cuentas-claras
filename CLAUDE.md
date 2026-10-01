@@ -417,6 +417,53 @@ actualizan de forma incremental — no es necesario llenarlos todos de una sola 
     Incluye BOM UTF-8 para que Excel en Windows muestre bien tildes/ñ.
   - Botón "Exportar CSV" en `/movimientos`, junto al título, que arma el link respetando los
     filtros con los que se está viendo la lista en ese momento.
+- **Despliegue a producción (2026-09-30)**: la app está publicada en Vercel (plan Hobby,
+  gratuito, uso personal) en **https://cuentas-claras-sooty-six.vercel.app** — auto-deploy en
+  cada push a `main`. Variables de entorno configuradas: `NEXT_PUBLIC_SUPABASE_URL` y
+  `NEXT_PUBLIC_SUPABASE_ANON_KEY` (únicas necesarias — no se usa service-role key en este
+  código). Supabase Authentication → URL Configuration tiene el Site URL de producción y dos
+  Redirect URLs (producción + `localhost:3000` para seguir desarrollando local). Detalle de
+  la comparación Vercel/Netlify/Docker en `docs/07-arquitectura-tecnologica.md` Parte C.
+- **Ajustes tras probar producción (2026-10-01)** — feedback real de Anderson usando la app
+  ya desplegada:
+  - FAB de "Registrar gasto" (`AppShell`): competía visualmente en Deudas/Moto/Ahorros, que
+    ya tienen su propio flujo de registro. Ahora solo aparece en Inicio y Movimientos.
+  - Ahorros — estado "cumplida" mal diseñado: era 100% manual, por lo que una meta de
+    $50.000 con un aporte de $20.000 podía aparecer como cumplida. `0009_savings_goal_auto_
+    cumplida.sql` hace que el mismo trigger de `0008` recalcule el estado (`activa` <->
+    `cumplida`) comparando `total_ahorrado` contra `monto_objetivo` en cada aporte/retiro o
+    anulación. La acción manual que antes era "marcar como cumplida" se reemplaza por
+    "archivar meta" (estado `archivada`) — para cerrar/pausar una meta sin relación con el
+    monto; el trigger nunca revierte una meta archivada.
+  - Ya existían (el usuario no los había notado en la captura): anular un aporte/retiro
+    individual ("Anular" por fila) e historial de aportes/retiros — no fue necesario
+    construirlos de nuevo.
+  - **Pendiente, requiere más definición antes de construir** (regla 1 de CLAUDE.md — no
+    código de producto sin cerrar requisitos):
+    - **Moto**: el usuario pidió mantener Deudas y Moto como módulos separados (rechazó la
+      recomendación de fusionarlos) y en cambio ampliar Moto con un registro de gastos de
+      mantenimiento por categoría (SOAT, tecnomecánica, pastillas, correa, etc.) y por mes,
+      sin afectar el crédito/financiación que ya se lleva ahí. **[SUPUESTO]**: conviven en
+      la misma página `/moto/[id]` como dos secciones independientes (financiación arriba,
+      gastos de mantenimiento abajo, sin trigger de saldo — es solo un registro categorizado,
+      no necesita cálculo acumulado). Esto adelanta a la fase actual parte de lo que
+      `05-requisitos-funcionales.md` había dejado para Fase 2 (gastos de moto: seguros,
+      mantenimiento, documentos) y coincide con la segunda tabla de `Deuda_Aleja.xlsx`
+      (SOAT/pase/GPS) ya identificada en `01-analisis-excel.md` como fuera del crédito. Falta
+      confirmar el supuesto antes de migrar/codear.
+    - **Ahorros, "una meta se debería manejar diferente"**: investigación 2026-10-01
+      **[HECHO — fuentes abajo]** sobre cómo otras apps de finanzas personales diseñan metas
+      de ahorro — ideas con valor real para el usuario: bucket de meta con progreso visual
+      (ya lo tenemos), aportes recurrentes programados (sugerencia ya existe, pero no se
+      automatiza — seguiría siendo informativa, regla 16), vincular la meta a una cuenta/
+      categoría de movimientos reales en vez de un registro aparte (hoy `savings_
+      contribution` vive separado de `transaction`), y gráficos de avance en el tiempo. No
+      se ha construido nada de esto todavía — queda para una siguiente ronda una vez el
+      usuario priorice cuál de estas ideas vale la pena para el caso de uso real (una sola
+      meta simple, MVP).
+      Fuentes consultadas: [YNAB vs. Monarch](https://www.ynab.com/blog/ynab-vs-monarch),
+      [Best Savings Goal Apps 2026](https://aimoneyvault.app/resources/articles/best-savings-goal-apps)
+      (consultadas 2026-10-01).
 - **Siguiente paso recomendado**: que el usuario (1) corra `0007_seed_motorcycle_alejandra.sql`
   en Supabase (Alejandra ya existe como titular, así que debería insertar la moto sin error);
   (2) corra las migraciones `0003`-`0008` pendientes si no lo ha hecho ya; (3) pruebe en
