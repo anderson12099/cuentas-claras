@@ -75,3 +75,36 @@ export const motorcyclePaymentSchema = z.object({
     .pipe(z.number().positive(validationMessages.monto.positive)),
   fecha: z.string().min(1, validationMessages.fecha.required),
 });
+
+/**
+ * Gasto de mantenimiento de la moto (0010_motorcycle_expense.sql) — SOAT,
+ * tecnomecánica, pastillas, correa, seguro, mantenimiento general u otro.
+ * Independiente del crédito/financiación (motorcyclePaymentSchema arriba).
+ */
+export const motorcycleExpenseCategoryValues = [
+  "soat",
+  "tecnomecanica",
+  "pastillas",
+  "correa",
+  "seguro",
+  "mantenimiento",
+  "otro",
+] as const;
+export type MotorcycleExpenseCategory = (typeof motorcycleExpenseCategoryValues)[number];
+
+export const motorcycleExpenseFormSchema = z.object({
+  categoria: z.enum(motorcycleExpenseCategoryValues),
+  monto: montoString.refine(positiveMonto, validationMessages.monto.positive),
+  fecha: z.string().min(1, validationMessages.fecha.required),
+  descripcion: z.string().optional(),
+});
+export type MotorcycleExpenseFormValues = z.infer<typeof motorcycleExpenseFormSchema>;
+
+export const motorcycleExpenseSchema = z.object({
+  categoria: z.enum(motorcycleExpenseCategoryValues),
+  monto: montoString
+    .transform((val) => Number(val.replace(/[^\d]/g, "")))
+    .pipe(z.number().positive(validationMessages.monto.positive)),
+  fecha: z.string().min(1, validationMessages.fecha.required),
+  descripcion: z.string().optional(),
+});

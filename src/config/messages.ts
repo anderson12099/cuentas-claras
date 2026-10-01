@@ -228,6 +228,34 @@ export const motorcycleMessages = {
   undo: "Deshacer",
   undone: "Movimiento anulado.",
   undoLastOnly: "Solo puedes deshacer el último movimiento registrado de este crédito.",
+  expenses: {
+    title: "Gastos de mantenimiento",
+    subtitle: "SOAT, tecnomecánica, pastillas, correa y demás — por categoría y mes.",
+    empty: "Aún no registras gastos de mantenimiento.",
+    newExpense: "Registrar gasto",
+    category: {
+      soat: "SOAT",
+      tecnomecanica: "Tecnomecánica",
+      pastillas: "Pastillas de freno",
+      correa: "Correa/Cadena",
+      seguro: "Seguro",
+      mantenimiento: "Mantenimiento general",
+      otro: "Otro",
+    },
+    fields: {
+      categoria: { label: "Categoría" },
+      monto: { label: "Monto", placeholder: "$ 0" },
+      fecha: { label: "Fecha" },
+      descripcion: { label: "Descripción (opcional)", placeholder: "Agregar nota..." },
+    },
+    submit: "Guardar gasto",
+    submitLoading: "Guardando...",
+    totalMonth: "Total del mes",
+    allMonths: "Todos los meses",
+    undo: "Anular",
+    undoLoading: "Anulando...",
+    undoConfirm: "¿Anular este gasto? No se borra — queda en el historial marcado como anulado.",
+  },
 } as const;
 
 export const transactionMessages = {

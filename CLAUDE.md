@@ -438,19 +438,26 @@ actualizan de forma incremental — no es necesario llenarlos todos de una sola 
   - Ya existían (el usuario no los había notado en la captura): anular un aporte/retiro
     individual ("Anular" por fila) e historial de aportes/retiros — no fue necesario
     construirlos de nuevo.
-  - **Pendiente, requiere más definición antes de construir** (regla 1 de CLAUDE.md — no
-    código de producto sin cerrar requisitos):
-    - **Moto**: el usuario pidió mantener Deudas y Moto como módulos separados (rechazó la
-      recomendación de fusionarlos) y en cambio ampliar Moto con un registro de gastos de
-      mantenimiento por categoría (SOAT, tecnomecánica, pastillas, correa, etc.) y por mes,
-      sin afectar el crédito/financiación que ya se lleva ahí. **[SUPUESTO]**: conviven en
-      la misma página `/moto/[id]` como dos secciones independientes (financiación arriba,
-      gastos de mantenimiento abajo, sin trigger de saldo — es solo un registro categorizado,
-      no necesita cálculo acumulado). Esto adelanta a la fase actual parte de lo que
-      `05-requisitos-funcionales.md` había dejado para Fase 2 (gastos de moto: seguros,
-      mantenimiento, documentos) y coincide con la segunda tabla de `Deuda_Aleja.xlsx`
-      (SOAT/pase/GPS) ya identificada en `01-analisis-excel.md` como fuera del crédito. Falta
-      confirmar el supuesto antes de migrar/codear.
+  - **Moto — gastos de mantenimiento (confirmado y construido, 2026-10-01)**: Deudas y
+    Moto se mantuvieron como módulos separados (el usuario rechazó fusionarlos). Se amplió
+    `/moto/[id]` con una segunda sección independiente del crédito/financiación existente:
+    - `0010_motorcycle_expense.sql` (nueva tabla `motorcycle_expense`, RLS vía `motorcycle`
+      igual que `motorcycle_payment`): categoría (soat, tecnomecanica, pastillas, correa,
+      seguro, mantenimiento, otro), monto, fecha, descripción opcional, estado
+      activo/anulado. Sin trigger de saldo — es un log categorizado que se agrega (suma por
+      categoría/mes) al leer, no una cifra corriente como `saldo_financiacion`.
+    - `registerMotorcycleExpense` / `undoMotorcycleExpense` (`moto/actions.ts`): insert/
+      anulación directos (sin RPC, a diferencia de los pagos del crédito) porque no hay
+      cálculo acumulado que proteger.
+    - UI en `MotorcycleDetailView`: formulario con chips de categoría, total gastado, e
+      historial agrupado por mes (igual criterio que `/movimientos`) con subtotal por mes y
+      "Anular" por fila.
+    Esto adelanta a la fase actual parte de lo que `05-requisitos-funcionales.md` había
+    dejado para Fase 2 (gastos de moto: seguros, mantenimiento, documentos) y coincide con
+    la segunda tabla de `Deuda_Aleja.xlsx` (SOAT/pase/GPS) ya identificada en
+    `01-analisis-excel.md` como fuera del crédito.
+    **Pendiente antes de dar por probado**: correr `0010` en Supabase y registrar un gasto
+    real de cada categoría en `npm run dev`.
     - **Ahorros, "una meta se debería manejar diferente"**: investigación 2026-10-01
       **[HECHO — fuentes abajo]** sobre cómo otras apps de finanzas personales diseñan metas
       de ahorro — ideas con valor real para el usuario: bucket de meta con progreso visual

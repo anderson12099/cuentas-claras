@@ -46,6 +46,15 @@ export default async function MotorcycleDetailPage({
     .order("fecha", { ascending: false })
     .order("created_at", { ascending: false });
 
+  // Gastos de mantenimiento (0010_motorcycle_expense.sql) — independientes
+  // del crédito, se listan aparte, más recientes primero.
+  const { data: expenses } = await supabase
+    .from("motorcycle_expense")
+    .select("id, categoria, monto, fecha, descripcion, estado")
+    .eq("motorcycle_id", id)
+    .order("fecha", { ascending: false })
+    .order("created_at", { ascending: false });
+
   return (
     <MotorcycleDetailView
       moto={{
@@ -61,6 +70,10 @@ export default async function MotorcycleDetailPage({
         saldo_despues: Number(p.saldo_despues),
         interes_periodo: p.interes_periodo != null ? Number(p.interes_periodo) : null,
         capital_periodo: p.capital_periodo != null ? Number(p.capital_periodo) : null,
+      }))}
+      expenses={(expenses ?? []).map((e) => ({
+        ...e,
+        monto: Number(e.monto),
       }))}
     />
   );

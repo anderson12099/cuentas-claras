@@ -3,13 +3,18 @@
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { getActiveTitular } from "@/lib/titular";
-import { motorcycleSchema, motorcyclePaymentSchema } from "@/lib/validations/motorcycle";
+import {
+  motorcycleSchema,
+  motorcyclePaymentSchema,
+  motorcycleExpenseSchema,
+} from "@/lib/validations/motorcycle";
 
 export interface MotorcycleActionResult {
   success: boolean;
   error?: string;
   motorcycleId?: string;
   paymentId?: string;
+  expenseId?: string;
 }
 
 /**
@@ -136,6 +141,75 @@ export async function undoMotorcyclePayment(
 
   revalidatePath(`/moto/${motorcycleId}`);
   revalidatePath("/moto");
+  revalidatePath("/", "layout");
+  return { success: true, motorcycleId };
+}
+
+/**
+ * Registra un gasto de mantenimiento de la moto (0010_motorcycle_expense.sql)
+ * — SOAT, tecnomecánica, pastillas, correa, etc. Independiente del crédito:
+ * no toca `saldo_financiacion` ni `cuotas_restantes`, y no pasa por RPC
+ * porque no hay ningún cálculo acumulado que proteger (a diferencia de
+ * registerMotorcyclePayment arriba) — es solo un registro categorizado.
+ */
+export async function registerMotorcycleExpense(
+  motorcycleId: string,
+  formData: FormData
+): Promise<MotorcycleActionResult> {
+  const parsed = motorcycleExpenseSchema.safeParse({
+    categoria: formData.get("categoria"),
+    monto: formData.get("monto"),
+    fecha: formData.get("fecha"),
+    descripcion: formData.get("descripcion") ?? "",
+  });
+
+  if (!parsed.success) {
+    return { success: false, error: parsed.error.issues[0]?.message };
+  }
+
+  const supabase = await createClient();
+  const { data: inserted, error } = await supabase
+    .from("motorcycle_expense")
+    .insert({
+      motorcycle_id: motorcycleId,
+      categoria: parsed.data.categoria,
+      monto: parsed.data.monto,
+      fecha: parsed.data.fecha,
+      descripcion: parsed.data.descripcion || null,
+    })
+    .select("id")
+    .single();
+
+  if (error) {
+    return { success: false, error: error.message };
+  }
+
+  revalidatePath(`/moto/${motorcycleId}`);
+  revalidatePath("/", "layout");
+  return { success: true, motorcycleId, expenseId: inserted.id };
+}
+
+/**
+ * Anula un gasto de mantenimiento (nunca borrado físico — regla 17 de
+ * CLAUDE.md). Al no haber saldo acumulado que revertir, es un simple update
+ * de estado — no necesita trigger ni RPC.
+ */
+export async function undoMotorcycleExpense(
+  expenseId: string,
+  motorcycleId: string
+): Promise<MotorcycleActionResult> {
+  const supabase = await createClient();
+
+  const { error } = await supabase
+    .from("motorcycle_expense")
+    .update({ estado: "anulado" })
+    .eq("id", expenseId);
+
+  if (error) {
+    return { success: false, error: error.message };
+  }
+
+  revalidatePath(`/moto/${motorcycleId}`);
   revalidatePath("/", "layout");
   return { success: true, motorcycleId };
 }
