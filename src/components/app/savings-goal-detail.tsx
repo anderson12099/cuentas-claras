@@ -17,7 +17,7 @@ import {
 import {
   registerContribution,
   undoContribution,
-  markSavingsGoalDone,
+  archiveSavingsGoal,
 } from "@/app/(app)/ahorros/actions";
 import { cn } from "@/lib/utils";
 
@@ -35,7 +35,7 @@ export interface SavingsGoalDetail {
   monto_objetivo: number;
   total_ahorrado: number;
   fecha_objetivo: string | null;
-  estado: "activa" | "cumplida" | "archivada";
+  estado: "activa" | "cumplida" | "archivada"; // "cumplida" es automático (0009) — nunca lo pone el usuario a mano.
 }
 
 /** Meses restantes entre hoy y una fecha objetivo, mínimo 1. */
@@ -109,11 +109,11 @@ export function SavingsGoalDetailView({
     });
   }
 
-  function handleMarkDone() {
-    if (!window.confirm(savingsMessages.detail.markDoneConfirm)) return;
+  function handleArchive() {
+    if (!window.confirm(savingsMessages.detail.archiveConfirm)) return;
     setError(undefined);
     startTransition(async () => {
-      const result = await markSavingsGoalDone(goal.id);
+      const result = await archiveSavingsGoal(goal.id);
       if (!result.success) {
         setError(result.error);
         return;
@@ -139,7 +139,9 @@ export function SavingsGoalDetailView({
           >
             {goal.estado === "cumplida"
               ? savingsMessages.detail.doneBadge
-              : savingsMessages.detail.activeBadge}
+              : goal.estado === "archivada"
+                ? savingsMessages.detail.archivedBadge
+                : savingsMessages.detail.activeBadge}
           </span>
         </div>
 
@@ -175,16 +177,16 @@ export function SavingsGoalDetailView({
           </p>
         )}
 
-        {goal.estado === "activa" && (
+        {goal.estado !== "archivada" && (
           <Button
             type="button"
             variant="ghost"
             size="sm"
             className="mt-3"
-            onClick={handleMarkDone}
+            onClick={handleArchive}
             loading={isPending}
           >
-            {savingsMessages.detail.markDone}
+            {savingsMessages.detail.archive}
           </Button>
         )}
       </div>

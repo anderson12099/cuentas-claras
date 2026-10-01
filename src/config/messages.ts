@@ -300,10 +300,12 @@ export const savingsMessages = {
     fechaObjetivo: "Fecha objetivo",
     suggestedContribution: (monto: string) =>
       `Aporte sugerido: ${monto}/mes para llegar a tiempo (cálculo informativo, no es asesoría financiera).`,
-    markDone: "Marcar como cumplida",
-    markDoneConfirm: "¿Marcar esta meta como cumplida? Su historial se conserva.",
+    archive: "Archivar meta",
+    archiveConfirm:
+      "¿Archivar esta meta? Deja de pedir aportes y no vuelve a activarse sola. Su historial se conserva.",
     doneBadge: "Cumplida",
     activeBadge: "Activa",
+    archivedBadge: "Archivada",
     history: "Aportes y retiros",
     historyEmpty: "Aún no registras aportes ni retiros.",
   },

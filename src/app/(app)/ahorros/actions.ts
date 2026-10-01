@@ -146,16 +146,18 @@ export async function undoContribution(
 }
 
 /**
- * Marca una meta como cumplida (mismo criterio que "marcar deuda como
- * pagada": acción manual, independiente de que `total_ahorrado` ya haya
- * llegado a `monto_objetivo` — el usuario puede querer cerrarla igual).
+ * Archiva una meta manualmente (0009_savings_goal_auto_cumplida.sql):
+ * "cumplida" ahora es automático (lo pone el trigger cuando total_ahorrado
+ * >= monto_objetivo) — esta acción es para cuando el usuario quiere cerrar
+ * o pausar una meta sin que dependa de llegar al monto (p.ej. ya no la va a
+ * seguir, o cambió de objetivo). El trigger nunca revierte 'archivada'.
  */
-export async function markSavingsGoalDone(goalId: string): Promise<SavingsActionResult> {
+export async function archiveSavingsGoal(goalId: string): Promise<SavingsActionResult> {
   const supabase = await createClient();
 
   const { error } = await supabase
     .from("savings_goal")
-    .update({ estado: "cumplida" })
+    .update({ estado: "archivada" })
     .eq("id", goalId);
 
   if (error) {

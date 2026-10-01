@@ -54,6 +54,12 @@ export function AppShell({
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
+  // El FAB de "Registrar gasto" solo tiene sentido en las pantallas donde se
+  // listan/consultan movimientos (Inicio y Movimientos) — en Deudas/Moto/
+  // Ahorros cada módulo ya tiene su propio flujo de registro (abono, pago,
+  // aporte), y el FAB ahí competía visualmente y confundía (feedback de
+  // Anderson tras probar producción, 2026-10-01).
+  const showFab = pathname === "/" || pathname.startsWith("/movimientos");
 
   return (
     <div className="flex min-h-dvh flex-col">
@@ -112,7 +118,7 @@ export function AppShell({
         })}
       </nav>
 
-      <AddTransactionFab accounts={accounts} categories={categories} />
+      {showFab && <AddTransactionFab accounts={accounts} categories={categories} />}
     </div>
   );
 }
