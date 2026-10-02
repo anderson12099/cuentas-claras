@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { getActiveTitular } from "@/lib/titular";
+import { fetchEditHistory } from "@/lib/audit-log";
 import { DebtDetailView } from "@/components/app/debt-detail";
 
 export default async function DebtDetailPage({
@@ -44,6 +45,8 @@ export default async function DebtDetailPage({
     .order("fecha", { ascending: false })
     .order("created_at", { ascending: false });
 
+  const edits = await fetchEditHistory(supabase, "debt", id);
+
   return (
     <DebtDetailView
       debt={{
@@ -53,6 +56,7 @@ export default async function DebtDetailPage({
         cuota_pactada: debt.cuota_pactada != null ? Number(debt.cuota_pactada) : null,
       }}
       payments={(payments ?? []).map((p) => ({ ...p, monto: Number(p.monto) }))}
+      edits={edits}
     />
   );
 }

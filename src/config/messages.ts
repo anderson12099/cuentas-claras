@@ -165,6 +165,7 @@ export const debtMessages = {
     markPaidConfirm: "¿Marcar esta deuda como pagada? Su historial de abonos se conserva.",
     paidBadge: "Pagada",
     activeBadge: "Activa",
+    edit: "Editar",
   },
   paymentForm: {
     title: "Registrar abono",
@@ -174,6 +175,23 @@ export const debtMessages = {
     },
     submit: "Guardar abono",
     submitLoading: "Guardando...",
+  },
+  editForm: {
+    title: "Editar deuda",
+    submit: "Guardar cambios",
+    submitLoading: "Guardando...",
+  },
+  editHistory: {
+    title: "Historial de ediciones",
+    empty: "Aún no has editado esta deuda.",
+    fieldLabels: {
+      acreedor: "Acreedor",
+      monto_inicial: "Monto inicial",
+      fecha_inicio: "Fecha de inicio",
+      fecha_vencimiento: "Fecha de vencimiento",
+      cuota_pactada: "Cuota pactada",
+      frecuencia: "Frecuencia",
+    },
   },
   undo: "Deshacer",
   undone: "Abono anulado.",
@@ -207,6 +225,25 @@ export const motorcycleMessages = {
     historyEmpty: "Aún no registras cuotas ni abonos.",
     paidBadge: "Pagada",
     activeBadge: "Activa",
+    edit: "Editar",
+  },
+  editForm: {
+    title: "Editar moto",
+    submit: "Guardar cambios",
+    submitLoading: "Guardando...",
+  },
+  editHistory: {
+    title: "Historial de ediciones",
+    empty: "Aún no has editado esta moto.",
+    fieldLabels: {
+      nombre: "Nombre",
+      valor_inicial: "Valor inicial",
+      saldo_financiacion: "Saldo de financiación",
+      cuota_pactada: "Cuota pactada",
+      numero_total_cuotas: "Número total de cuotas",
+      tasa_interes_mensual: "Tasa de interés mensual",
+      fecha_inicio: "Fecha de inicio del crédito",
+    },
   },
   paymentForm: {
     title: "Registrar pago",

@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { getActiveTitular } from "@/lib/titular";
+import { fetchEditHistory } from "@/lib/audit-log";
 import { MotorcycleDetailView } from "@/components/app/motorcycle-detail";
 
 export default async function MotorcycleDetailPage({
@@ -55,8 +56,11 @@ export default async function MotorcycleDetailPage({
     .order("fecha", { ascending: false })
     .order("created_at", { ascending: false });
 
+  const edits = await fetchEditHistory(supabase, "motorcycle", id);
+
   return (
     <MotorcycleDetailView
+      edits={edits}
       moto={{
         ...moto,
         valor_inicial: moto.valor_inicial != null ? Number(moto.valor_inicial) : null,

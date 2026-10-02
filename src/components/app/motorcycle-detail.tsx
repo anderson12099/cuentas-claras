@@ -25,6 +25,9 @@ import {
   registerMotorcycleExpense,
   undoMotorcycleExpense,
 } from "@/app/(app)/moto/actions";
+import { EditMotorcycleDialog } from "@/components/app/edit-motorcycle-dialog";
+import { EditHistoryList } from "@/components/app/edit-history-list";
+import type { EditLogRow } from "@/lib/audit-log";
 import { cn } from "@/lib/utils";
 
 export interface MotorcyclePaymentRow {
@@ -65,10 +68,12 @@ export function MotorcycleDetailView({
   moto,
   payments,
   expenses,
+  edits,
 }: {
   moto: MotorcycleDetail;
   payments: MotorcyclePaymentRow[];
   expenses: MotorcycleExpenseRow[];
+  edits: EditLogRow[];
 }) {
   const router = useRouter();
   const [isPending, startTransition] = React.useTransition();
@@ -187,18 +192,21 @@ export function MotorcycleDetailView({
       <div className="rounded-xl border border-border p-4">
         <div className="flex items-center justify-between gap-3">
           <h1 className="min-w-0 truncate text-lg font-semibold text-foreground">{moto.nombre}</h1>
-          <span
-            className={cn(
-              "shrink-0 rounded-full px-2 py-0.5 text-xs font-medium",
-              moto.estado === "pagada"
-                ? "bg-success/10 text-success"
-                : "bg-muted text-muted-foreground"
-            )}
-          >
-            {moto.estado === "pagada"
-              ? motorcycleMessages.detail.paidBadge
-              : motorcycleMessages.detail.activeBadge}
-          </span>
+          <div className="flex shrink-0 items-center gap-1">
+            <span
+              className={cn(
+                "rounded-full px-2 py-0.5 text-xs font-medium",
+                moto.estado === "pagada"
+                  ? "bg-success/10 text-success"
+                  : "bg-muted text-muted-foreground"
+              )}
+            >
+              {moto.estado === "pagada"
+                ? motorcycleMessages.detail.paidBadge
+                : motorcycleMessages.detail.activeBadge}
+            </span>
+            <EditMotorcycleDialog moto={moto} />
+          </div>
         </div>
 
         <p className="mt-2 text-2xl font-semibold tracking-tight text-foreground">
@@ -483,6 +491,13 @@ export function MotorcycleDetailView({
           </div>
         )}
       </div>
+
+      <EditHistoryList
+        edits={edits}
+        fieldLabels={motorcycleMessages.editHistory.fieldLabels}
+        title={motorcycleMessages.editHistory.title}
+        empty={motorcycleMessages.editHistory.empty}
+      />
     </div>
   );
 }

@@ -19,6 +19,9 @@ import {
   undoDebtPayment,
   markDebtPaid,
 } from "@/app/(app)/deudas/actions";
+import { EditDebtDialog } from "@/components/app/edit-debt-dialog";
+import { EditHistoryList } from "@/components/app/edit-history-list";
+import type { EditLogRow } from "@/lib/audit-log";
 import { cn } from "@/lib/utils";
 
 export interface DebtPaymentRow {
@@ -43,9 +46,11 @@ export interface DebtDetail {
 export function DebtDetailView({
   debt,
   payments,
+  edits,
 }: {
   debt: DebtDetail;
   payments: DebtPaymentRow[];
+  edits: EditLogRow[];
 }) {
   const router = useRouter();
   const [isPending, startTransition] = React.useTransition();
@@ -114,18 +119,21 @@ export function DebtDetailView({
           <h1 className="min-w-0 truncate text-lg font-semibold text-foreground">
             {debt.acreedor}
           </h1>
-          <span
-            className={cn(
-              "shrink-0 rounded-full px-2 py-0.5 text-xs font-medium",
-              debt.estado === "pagada"
-                ? "bg-success/10 text-success"
-                : "bg-muted text-muted-foreground"
-            )}
-          >
-            {debt.estado === "pagada"
-              ? debtMessages.detail.paidBadge
-              : debtMessages.detail.activeBadge}
-          </span>
+          <div className="flex shrink-0 items-center gap-1">
+            <span
+              className={cn(
+                "rounded-full px-2 py-0.5 text-xs font-medium",
+                debt.estado === "pagada"
+                  ? "bg-success/10 text-success"
+                  : "bg-muted text-muted-foreground"
+              )}
+            >
+              {debt.estado === "pagada"
+                ? debtMessages.detail.paidBadge
+                : debtMessages.detail.activeBadge}
+            </span>
+            <EditDebtDialog debt={debt} />
+          </div>
         </div>
 
         <p className="mt-2 text-2xl font-semibold tracking-tight text-foreground">
@@ -258,6 +266,13 @@ export function DebtDetailView({
           </ul>
         )}
       </div>
+
+      <EditHistoryList
+        edits={edits}
+        fieldLabels={debtMessages.editHistory.fieldLabels}
+        title={debtMessages.editHistory.title}
+        empty={debtMessages.editHistory.empty}
+      />
     </div>
   );
 }
