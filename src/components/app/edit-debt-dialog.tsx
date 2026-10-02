@@ -9,15 +9,21 @@ import { Button } from "@/components/ui/button";
 import { FormField } from "@/components/forms/form-field";
 import { ChipSelect } from "@/components/app/chip-select";
 import { debtMessages } from "@/config/messages";
-import { debtFormSchema, type DebtFormValues, debtFrequencyValues } from "@/lib/validations/debt";
+import {
+  debtEditFormSchema,
+  type DebtEditFormValues,
+  debtFrequencyValues,
+} from "@/lib/validations/debt";
 import { updateDebt } from "@/app/(app)/deudas/actions";
 import type { DebtDetail } from "@/components/app/debt-detail";
 
 /**
  * Editar una deuda ya creada — pedido del usuario tras no tener forma de
  * corregir un valor mal digitado sin borrar y volver a crear. Mismo
- * formulario que CreateDebtDialog pero pre-llenado y llamando a `updateDebt`
- * (que recalcula `saldo_pendiente` en backend y deja rastro en `audit_log`).
+ * formulario que CreateDebtDialog, pre-llenado, más el campo "Saldo
+ * pendiente" (editable de forma directa, igual que "Saldo de financiación"
+ * en Moto — ver comentario en `updateDebt`). Llama a `updateDebt`, que deja
+ * rastro de cada campo cambiado en `audit_log`.
  */
 export function EditDebtDialog({ debt }: { debt: DebtDetail }) {
   const router = useRouter();
@@ -25,17 +31,18 @@ export function EditDebtDialog({ debt }: { debt: DebtDetail }) {
   const [isPending, startTransition] = React.useTransition();
   const [formError, setFormError] = React.useState<string | undefined>();
 
-  const defaultValues: DebtFormValues = {
+  const defaultValues: DebtEditFormValues = {
     acreedor: debt.acreedor,
     montoInicial: String(debt.monto_inicial),
+    saldoPendiente: String(debt.saldo_pendiente),
     fechaInicio: debt.fecha_inicio,
     fechaVencimiento: debt.fecha_vencimiento ?? "",
     cuotaPactada: debt.cuota_pactada != null ? String(debt.cuota_pactada) : "",
-    frecuencia: (debt.frecuencia as DebtFormValues["frecuencia"]) ?? "",
+    frecuencia: (debt.frecuencia as DebtEditFormValues["frecuencia"]) ?? "",
   };
 
-  const form = useForm<DebtFormValues>({
-    resolver: zodResolver(debtFormSchema),
+  const form = useForm<DebtEditFormValues>({
+    resolver: zodResolver(debtEditFormSchema),
     defaultValues,
   });
   const errors = form.formState.errors;
@@ -46,11 +53,12 @@ export function EditDebtDialog({ debt }: { debt: DebtDetail }) {
     setOpen(false);
   }
 
-  function onSubmit(values: DebtFormValues) {
+  function onSubmit(values: DebtEditFormValues) {
     setFormError(undefined);
     const formData = new FormData();
     formData.set("acreedor", values.acreedor);
     formData.set("montoInicial", values.montoInicial);
+    formData.set("saldoPendiente", values.saldoPendiente);
     formData.set("fechaInicio", values.fechaInicio);
     formData.set("fechaVencimiento", values.fechaVencimiento ?? "");
     formData.set("cuotaPactada", values.cuotaPactada ?? "");
@@ -107,6 +115,21 @@ export function EditDebtDialog({ debt }: { debt: DebtDetail }) {
                 aria-invalid={!!errors.montoInicial}
                 className="h-11 w-full rounded-lg border border-input bg-transparent px-3 text-xl font-semibold tracking-tight outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 aria-invalid:border-2 aria-invalid:border-destructive"
                 {...form.register("montoInicial")}
+              />
+            </FormField>
+
+            <FormField
+              id="edit-saldoPendiente"
+              label={debtMessages.fields.saldoPendiente.label}
+              error={errors.saldoPendiente?.message}
+            >
+              <input
+                id="edit-saldoPendiente"
+                inputMode="decimal"
+                placeholder={debtMessages.fields.saldoPendiente.placeholder}
+                aria-invalid={!!errors.saldoPendiente}
+                className="h-9 w-full rounded-lg border border-input bg-transparent px-2.5 text-sm outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 aria-invalid:border-2 aria-invalid:border-destructive"
+                {...form.register("saldoPendiente")}
               />
             </FormField>
 

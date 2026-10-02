@@ -137,6 +137,7 @@ export const debtMessages = {
   fields: {
     acreedor: { label: "Acreedor", placeholder: "Ej. Bancolombia" },
     montoInicial: { label: "Monto inicial", placeholder: "$ 0" },
+    saldoPendiente: { label: "Saldo pendiente", placeholder: "$ 0" },
     fechaInicio: { label: "Fecha de inicio" },
     fechaVencimiento: { label: "Fecha de vencimiento (opcional)" },
     cuotaPactada: { label: "Cuota pactada (opcional)", placeholder: "$ 0" },
@@ -187,6 +188,7 @@ export const debtMessages = {
     fieldLabels: {
       acreedor: "Acreedor",
       monto_inicial: "Monto inicial",
+      saldo_pendiente: "Saldo pendiente",
       fecha_inicio: "Fecha de inicio",
       fecha_vencimiento: "Fecha de vencimiento",
       cuota_pactada: "Cuota pactada",

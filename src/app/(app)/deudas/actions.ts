@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { getActiveTitular } from "@/lib/titular";
-import { debtSchema, debtPaymentSchema } from "@/lib/validations/debt";
+import { debtSchema, debtEditSchema, debtPaymentSchema } from "@/lib/validations/debt";
 
 export interface DebtActionResult {
   success: boolean;
@@ -147,17 +147,22 @@ export async function undoDebtPayment(paymentId: string, debtId: string): Promis
  * frecuencia) — pedido del usuario tras ver que no había forma de corregir
  * un valor mal digitado sin borrar y volver a crear. Nunca es un "editar y
  * listo": cada campo que cambia queda en `audit_log` (regla 17 de
- * CLAUDE.md — historial auditable de cambios financieros), y si cambia
- * `monto_inicial`, `saldo_pendiente` se recalcula aquí mismo en el backend
- * — nunca lo toca el cliente — a partir de lo ya abonado
- * (`monto_inicial_anterior - saldo_pendiente_actual`), rechazando el cambio
- * si dejaría el saldo en negativo (el nuevo monto sería menor que lo que ya
- * se abonó).
+ * CLAUDE.md — historial auditable de cambios financieros).
+ *
+ * `saldo_pendiente` se sobrescribe directo con lo que indique el formulario
+ * (igual que `saldo_financiacion` en Moto) — NO se recalcula a partir de
+ * `monto_inicial`. Antes se derivaba de `monto_inicial_anterior -
+ * saldo_pendiente_actual`, pero eso perpetuaba cualquier desajuste ya
+ * existente entre ambos campos en vez de permitir corregirlo (reportado por
+ * el usuario: el saldo pendiente no se actualizaba al editar). Al ser un
+ * campo editable de forma independiente, no hay un cálculo que proteger de
+ * quedar negativo — el propio campo no permite valores negativos (zod).
  */
 export async function updateDebt(debtId: string, formData: FormData): Promise<DebtActionResult> {
-  const parsed = debtSchema.safeParse({
+  const parsed = debtEditSchema.safeParse({
     acreedor: formData.get("acreedor"),
     montoInicial: formData.get("montoInicial"),
+    saldoPendiente: formData.get("saldoPendiente"),
     fechaInicio: formData.get("fechaInicio"),
     fechaVencimiento: formData.get("fechaVencimiento") ?? "",
     cuotaPactada: formData.get("cuotaPactada") ?? "",
@@ -168,8 +173,15 @@ export async function updateDebt(debtId: string, formData: FormData): Promise<De
     return { success: false, error: parsed.error.issues[0]?.message };
   }
 
-  const { acreedor, montoInicial, fechaInicio, fechaVencimiento, cuotaPactada, frecuencia } =
-    parsed.data;
+  const {
+    acreedor,
+    montoInicial,
+    saldoPendiente,
+    fechaInicio,
+    fechaVencimiento,
+    cuotaPactada,
+    frecuencia,
+  } = parsed.data;
 
   const supabase = await createClient();
   const {
@@ -193,22 +205,12 @@ export async function updateDebt(debtId: string, formData: FormData): Promise<De
     return { success: false, error: "La deuda seleccionada no es válida." };
   }
 
-  const totalAbonado = Number(current.monto_inicial) - Number(current.saldo_pendiente);
-  const nuevoSaldoPendiente = montoInicial - totalAbonado;
-
-  if (nuevoSaldoPendiente < 0) {
-    return {
-      success: false,
-      error: `El monto inicial no puede ser menor que lo ya abonado (${totalAbonado}). Ajusta el monto o anula abonos primero.`,
-    };
-  }
-
   const { error } = await supabase
     .from("debt")
     .update({
       acreedor,
       monto_inicial: montoInicial,
-      saldo_pendiente: nuevoSaldoPendiente,
+      saldo_pendiente: saldoPendiente,
       fecha_inicio: fechaInicio,
       fecha_vencimiento: fechaVencimiento || null,
       cuota_pactada: cuotaPactada ?? null,
@@ -232,6 +234,13 @@ export async function updateDebt(debtId: string, formData: FormData): Promise<De
       campo: "monto_inicial",
       valor_anterior: String(current.monto_inicial),
       valor_nuevo: String(montoInicial),
+    });
+  }
+  if (Number(current.saldo_pendiente) !== saldoPendiente) {
+    cambios.push({
+      campo: "saldo_pendiente",
+      valor_anterior: String(current.saldo_pendiente),
+      valor_nuevo: String(saldoPendiente),
     });
   }
   if (current.fecha_inicio !== fechaInicio) {
