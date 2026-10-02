@@ -2,9 +2,11 @@ import { createClient } from "@/lib/supabase/server";
 import { getActiveTitular } from "@/lib/titular";
 import { BalanceCards } from "@/components/app/balance-cards";
 import { GastoPeriodCard } from "@/components/app/gasto-period-card";
+import { BudgetSection } from "@/components/app/budget-section";
 import { TransactionList, type TransactionRow } from "@/components/app/transaction-list";
 import { dashboardMessages } from "@/config/messages";
 import { currentMonthISO, currentYearISO, nextMonthISO } from "@/lib/format";
+import { computeBudget, type GrupoPresupuesto } from "@/lib/budget";
 
 interface SearchParams {
   periodo?: string;
@@ -46,39 +48,69 @@ export default async function DashboardPage({
       ? [`${anioActivo}-01-01`, `${Number(anioActivo) + 1}-01-01`]
       : [`${mesActivo}-01`, `${nextMonthISO(mesActivo)}-01`];
 
-  const [{ data: dashboard }, { data: transactions }, { data: periodoMovimientos }] =
-    await Promise.all([
-      // Ya no se pide `saldo_total` (acumulado de toda la vida) — "Saldo" en
-      // esta pantalla pasó a ser el neto del período activo, ver más abajo.
-      // `deuda_pendiente` sigue siendo el único valor que viene de esta vista.
-      supabase
-        .from("titular_dashboard")
-        .select("deuda_pendiente")
-        .eq("titular_id", titular.id)
-        .maybeSingle(),
-      supabase
-        .from("transaction")
-        .select(
-          "id, tipo, monto, fecha, descripcion, account:account_id(nombre), category:category_id(nombre)"
-        )
-        .eq("titular_id", titular.id)
-        .eq("estado", "activo")
-        .order("fecha", { ascending: false })
-        .order("created_at", { ascending: false })
-        .limit(10),
-      // Ingresos y gastos del período activo (mes puntual o año completo) —
-      // de aquí salen tanto "Gasto" como "Saldo" (ingresos − gastos del
-      // mismo período). Se calcula aquí, siempre en el server component,
-      // nunca en el cliente.
-      supabase
-        .from("transaction")
-        .select("tipo, monto")
-        .eq("titular_id", titular.id)
-        .eq("estado", "activo")
-        .in("tipo", ["gasto", "ingreso"])
-        .gte("fecha", fromDate)
-        .lt("fecha", toDate),
-    ]);
+  // Meta de ahorro activa del titular (si existe) — su id hace falta antes
+  // de poder pedir los aportes del período, así que se resuelve en una
+  // consulta separada de las que corren en paralelo más abajo.
+  const { data: activeGoal } = await supabase
+    .from("savings_goal")
+    .select("id")
+    .eq("titular_id", titular.id)
+    .neq("estado", "archivada")
+    .order("created_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+
+  const [
+    { data: dashboard },
+    { data: transactions },
+    { data: periodoMovimientos },
+    { data: periodoAportes },
+  ] = await Promise.all([
+    // Ya no se pide `saldo_total` (acumulado de toda la vida) — "Saldo" en
+    // esta pantalla pasó a ser el neto del período activo, ver más abajo.
+    // `deuda_pendiente` sigue siendo el único valor que viene de esta vista.
+    supabase
+      .from("titular_dashboard")
+      .select("deuda_pendiente")
+      .eq("titular_id", titular.id)
+      .maybeSingle(),
+    supabase
+      .from("transaction")
+      .select(
+        "id, tipo, monto, fecha, descripcion, account:account_id(nombre), category:category_id(nombre)"
+      )
+      .eq("titular_id", titular.id)
+      .eq("estado", "activo")
+      .order("fecha", { ascending: false })
+      .order("created_at", { ascending: false })
+      .limit(10),
+    // Ingresos y gastos del período activo (mes puntual o año completo) —
+    // de aquí salen "Gasto", "Saldo" y el presupuesto 50/20/20/10. Trae el
+    // grupo de presupuesto de la categoría (puede venir null si el usuario
+    // no la ha clasificado — ver docs/05-requisitos-funcionales.md, módulo
+    // de presupuesto por porcentajes). Se calcula aquí, siempre en el
+    // server component, nunca en el cliente.
+    supabase
+      .from("transaction")
+      .select("tipo, monto, category:category_id(grupo_presupuesto)")
+      .eq("titular_id", titular.id)
+      .eq("estado", "activo")
+      .in("tipo", ["gasto", "ingreso"])
+      .gte("fecha", fromDate)
+      .lt("fecha", toDate),
+    // Aportes/retiros del período a la meta de ahorro activa — cuentan como
+    // lo "gastado" del grupo "futuro" del presupuesto (una sola fuente de
+    // verdad de cuánto se ahorró, no dos números que puedan no coincidir).
+    activeGoal
+      ? supabase
+          .from("savings_contribution")
+          .select("tipo, monto")
+          .eq("savings_goal_id", activeGoal.id)
+          .eq("estado", "activo")
+          .gte("fecha", fromDate)
+          .lt("fecha", toDate)
+      : Promise.resolve({ data: [] as { tipo: string; monto: number }[] }),
+  ]);
 
   const items: TransactionRow[] = (transactions ?? []).map((t) => ({
     id: t.id,
@@ -97,6 +129,25 @@ export default async function DashboardPage({
     .filter((m) => m.tipo === "ingreso")
     .reduce((sum, m) => sum + Number(m.monto), 0);
   const saldoPeriodo = ingresoPeriodo - gastoPeriodo;
+
+  // Presupuesto 50/20/20/10: gasto del período agrupado por
+  // `category.grupo_presupuesto` (una categoría sin clasificar no suma a
+  // ningún grupo — no se inventa un reparto que el usuario no definió).
+  const gastoPorGrupo: Partial<Record<GrupoPresupuesto, number>> = {};
+  for (const m of periodoMovimientos ?? []) {
+    if (m.tipo !== "gasto") continue;
+    const grupo = (m.category as unknown as { grupo_presupuesto: GrupoPresupuesto | null } | null)
+      ?.grupo_presupuesto;
+    if (!grupo) continue;
+    gastoPorGrupo[grupo] = (gastoPorGrupo[grupo] ?? 0) + Number(m.monto);
+  }
+
+  const futuroAdicional = (periodoAportes ?? []).reduce(
+    (sum, c) => sum + (c.tipo === "aporte" ? Number(c.monto) : -Number(c.monto)),
+    0
+  );
+
+  const budgetGroups = computeBudget(ingresoPeriodo, gastoPorGrupo, futuroAdicional);
 
   return (
     <div className="space-y-6">
@@ -119,6 +170,8 @@ export default async function DashboardPage({
           anio={anioActivo}
         />
       </div>
+
+      <BudgetSection groups={budgetGroups} ingresoPeriodo={ingresoPeriodo} />
       <p className="text-xs text-subtle-foreground">{dashboardMessages.pendingNote}</p>
 
       <div>

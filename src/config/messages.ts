@@ -146,6 +146,18 @@ export const dashboardMessages = {
   },
 } as const;
 
+export const budgetMessages = {
+  title: "Presupuesto del período",
+  groups: {
+    necesidades: "Necesidades (50%)",
+    futuro: "Futuro financiero (20%)",
+    metas: "Metas (20%)",
+    ocio: "Ocio (10%)",
+  },
+  sinIngreso: "Registra un ingreso del período para ver el reparto del presupuesto.",
+  excedido: "Superaste lo presupuestado de este grupo.",
+} as const;
+
 export const debtMessages = {
   title: "Deudas",
   newDebt: "Nueva deuda",
