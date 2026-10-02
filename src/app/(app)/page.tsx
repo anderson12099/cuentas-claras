@@ -85,14 +85,14 @@ export default async function DashboardPage({
       .order("created_at", { ascending: false })
       .limit(10),
     // Ingresos y gastos del período activo (mes puntual o año completo) —
-    // de aquí salen "Gasto", "Saldo" y el presupuesto 50/20/20/10. Trae el
-    // grupo de presupuesto de la categoría (puede venir null si el usuario
-    // no la ha clasificado — ver docs/05-requisitos-funcionales.md, módulo
-    // de presupuesto por porcentajes). Se calcula aquí, siempre en el
-    // server component, nunca en el cliente.
+    // de aquí salen "Gasto" y "Saldo". Consulta deliberadamente separada de
+    // la del presupuesto (más abajo): Gasto/Saldo no deben depender de que
+    // exista `category.grupo_presupuesto` — si esa columna o esa consulta
+    // falla (p. ej. la migración 0011 aún no corrida en Supabase), Gasto y
+    // Saldo tienen que seguir funcionando igual.
     supabase
       .from("transaction")
-      .select("tipo, monto, category:category_id(grupo_presupuesto)")
+      .select("tipo, monto")
       .eq("titular_id", titular.id)
       .eq("estado", "activo")
       .in("tipo", ["gasto", "ingreso"])
@@ -133,13 +133,28 @@ export default async function DashboardPage({
   // Presupuesto 50/20/20/10: gasto del período agrupado por
   // `category.grupo_presupuesto` (una categoría sin clasificar no suma a
   // ningún grupo — no se inventa un reparto que el usuario no definió).
+  // Consulta propia, separada de la de arriba a propósito (ver comentario
+  // de esa consulta): si `category.grupo_presupuesto` todavía no existe
+  // (migración 0011 pendiente) o falla por cualquier otra razón, el
+  // presupuesto simplemente queda vacío — nunca debe arrastrar a Gasto/Saldo.
+  const { data: periodoGastoPorCategoria, error: budgetError } = await supabase
+    .from("transaction")
+    .select("monto, category:category_id(grupo_presupuesto)")
+    .eq("titular_id", titular.id)
+    .eq("estado", "activo")
+    .eq("tipo", "gasto")
+    .gte("fecha", fromDate)
+    .lt("fecha", toDate);
+
   const gastoPorGrupo: Partial<Record<GrupoPresupuesto, number>> = {};
-  for (const m of periodoMovimientos ?? []) {
-    if (m.tipo !== "gasto") continue;
-    const grupo = (m.category as unknown as { grupo_presupuesto: GrupoPresupuesto | null } | null)
-      ?.grupo_presupuesto;
-    if (!grupo) continue;
-    gastoPorGrupo[grupo] = (gastoPorGrupo[grupo] ?? 0) + Number(m.monto);
+  if (!budgetError) {
+    for (const m of periodoGastoPorCategoria ?? []) {
+      const grupo = (
+        m.category as unknown as { grupo_presupuesto: GrupoPresupuesto | null } | null
+      )?.grupo_presupuesto;
+      if (!grupo) continue;
+      gastoPorGrupo[grupo] = (gastoPorGrupo[grupo] ?? 0) + Number(m.monto);
+    }
   }
 
   const futuroAdicional = (periodoAportes ?? []).reduce(
