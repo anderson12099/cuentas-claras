@@ -1,10 +1,24 @@
 import { createClient } from "@/lib/supabase/server";
 import { getActiveTitular } from "@/lib/titular";
 import { BalanceCards } from "@/components/app/balance-cards";
+import { GastoPeriodCard } from "@/components/app/gasto-period-card";
 import { TransactionList, type TransactionRow } from "@/components/app/transaction-list";
 import { dashboardMessages } from "@/config/messages";
+import { currentMonthISO, currentYearISO, nextMonthISO } from "@/lib/format";
 
-export default async function DashboardPage() {
+interface SearchParams {
+  periodo?: string;
+  mes?: string;
+  anio?: string;
+}
+
+export default async function DashboardPage({
+  searchParams,
+}: {
+  searchParams: Promise<SearchParams>;
+}) {
+  const { periodo, mes, anio } = await searchParams;
+
   const supabase = await createClient();
   const titular = await getActiveTitular(supabase);
 
@@ -19,23 +33,52 @@ export default async function DashboardPage() {
     );
   }
 
-  const [{ data: dashboard }, { data: transactions }] = await Promise.all([
-    supabase
-      .from("titular_dashboard")
-      .select("saldo_total, deuda_pendiente")
-      .eq("titular_id", titular.id)
-      .maybeSingle(),
-    supabase
-      .from("transaction")
-      .select(
-        "id, tipo, monto, fecha, descripcion, account:account_id(nombre), category:category_id(nombre)"
-      )
-      .eq("titular_id", titular.id)
-      .eq("estado", "activo")
-      .order("fecha", { ascending: false })
-      .order("created_at", { ascending: false })
-      .limit(10),
-  ]);
+  // Filtro de período de la tarjeta "Gasto" (pedido del usuario: por
+  // defecto el mes actual, con opción de ver el año completo desde el
+  // popup de `PeriodFilterDialog`). `mode` nunca viene de datos ajenos al
+  // propio querystring que arma ese diálogo.
+  const mode: "mes" | "anio" = periodo === "anio" ? "anio" : "mes";
+  const mesActivo = mes || currentMonthISO();
+  const anioActivo = anio || currentYearISO();
+
+  const [fromDate, toDate] =
+    mode === "anio"
+      ? [`${anioActivo}-01-01`, `${Number(anioActivo) + 1}-01-01`]
+      : [`${mesActivo}-01`, `${nextMonthISO(mesActivo)}-01`];
+
+  const [{ data: dashboard }, { data: transactions }, { data: periodoMovimientos }] =
+    await Promise.all([
+      // Ya no se pide `saldo_total` (acumulado de toda la vida) — "Saldo" en
+      // esta pantalla pasó a ser el neto del período activo, ver más abajo.
+      // `deuda_pendiente` sigue siendo el único valor que viene de esta vista.
+      supabase
+        .from("titular_dashboard")
+        .select("deuda_pendiente")
+        .eq("titular_id", titular.id)
+        .maybeSingle(),
+      supabase
+        .from("transaction")
+        .select(
+          "id, tipo, monto, fecha, descripcion, account:account_id(nombre), category:category_id(nombre)"
+        )
+        .eq("titular_id", titular.id)
+        .eq("estado", "activo")
+        .order("fecha", { ascending: false })
+        .order("created_at", { ascending: false })
+        .limit(10),
+      // Ingresos y gastos del período activo (mes puntual o año completo) —
+      // de aquí salen tanto "Gasto" como "Saldo" (ingresos − gastos del
+      // mismo período). Se calcula aquí, siempre en el server component,
+      // nunca en el cliente.
+      supabase
+        .from("transaction")
+        .select("tipo, monto")
+        .eq("titular_id", titular.id)
+        .eq("estado", "activo")
+        .in("tipo", ["gasto", "ingreso"])
+        .gte("fecha", fromDate)
+        .lt("fecha", toDate),
+    ]);
 
   const items: TransactionRow[] = (transactions ?? []).map((t) => ({
     id: t.id,
@@ -47,6 +90,14 @@ export default async function DashboardPage() {
     categoryName: (t.category as unknown as { nombre: string } | null)?.nombre ?? null,
   }));
 
+  const gastoPeriodo = (periodoMovimientos ?? [])
+    .filter((m) => m.tipo === "gasto")
+    .reduce((sum, m) => sum + Number(m.monto), 0);
+  const ingresoPeriodo = (periodoMovimientos ?? [])
+    .filter((m) => m.tipo === "ingreso")
+    .reduce((sum, m) => sum + Number(m.monto), 0);
+  const saldoPeriodo = ingresoPeriodo - gastoPeriodo;
+
   return (
     <div className="space-y-6">
       <div>
@@ -55,10 +106,19 @@ export default async function DashboardPage() {
         </h1>
       </div>
 
-      <BalanceCards
-        saldoTotal={Number(dashboard?.saldo_total ?? 0)}
-        deudaPendiente={Number(dashboard?.deuda_pendiente ?? 0)}
-      />
+      <div className="space-y-3">
+        <BalanceCards
+          saldoPeriodo={saldoPeriodo}
+          deudaPendiente={Number(dashboard?.deuda_pendiente ?? 0)}
+        />
+        <GastoPeriodCard
+          gasto={gastoPeriodo}
+          ingreso={ingresoPeriodo}
+          mode={mode}
+          mes={mesActivo}
+          anio={anioActivo}
+        />
+      </div>
       <p className="text-xs text-subtle-foreground">{dashboardMessages.pendingNote}</p>
 
       <div>

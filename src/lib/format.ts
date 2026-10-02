@@ -33,6 +33,10 @@ export function currentMonthISO(): string {
   return new Date().toISOString().slice(0, 7);
 }
 
+export function currentYearISO(): string {
+  return new Date().toISOString().slice(0, 4);
+}
+
 const monthLabelFormatter = new Intl.DateTimeFormat("es-CO", { month: "long", year: "numeric" });
 
 /** "2026-09" -> "Septiembre 2026". */

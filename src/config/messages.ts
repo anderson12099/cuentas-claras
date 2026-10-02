@@ -117,13 +117,33 @@ export const navMessages = {
 
 export const dashboardMessages = {
   title: "Hola",
-  balanceTotal: "Saldo total",
+  saldo: "Saldo",
   debtPending: "Deuda pendiente",
+  gasto: "Gasto",
+  hideAmount: "Ocultar valor",
+  showAmount: "Mostrar valor",
+  gastoAlerta: {
+    sobreIngreso: "Estás gastando más de lo que ingresa este período.",
+    sinMargenAhorro: "Sin margen de ahorro: ya usaste más del 85% de lo que ingresa (meta: 15%).",
+  },
   pendingNote:
     "Disponible, comprometido y patrimonio neto quedan pendientes de definir (docs/08-modelo-datos.md §19).",
   recentTitle: "Últimos movimientos",
   recentEmpty: "Aún no registras movimientos — toca \"+\" para el primero.",
   viewAll: "Ver todos",
+  periodFilter: {
+    title: "Período",
+    triggerLabel: "Cambiar período",
+    mes: "Mes",
+    anio: "Año completo",
+    anioLabel: (anio: string) => `Año ${anio}`,
+    prevMonth: "Mes anterior",
+    nextMonth: "Mes siguiente",
+    prevYear: "Año anterior",
+    nextYear: "Año siguiente",
+    backToToday: "Volver a hoy",
+    apply: "Aplicar",
+  },
 } as const;
 
 export const debtMessages = {
