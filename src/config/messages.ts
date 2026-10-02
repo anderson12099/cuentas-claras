@@ -345,6 +345,8 @@ export const transactionMessages = {
     totalGastos: "Total gastado",
     totalIngresos: "Total ingresos",
     byCategory: "Gastos por categoría",
+    hideAmount: "Ocultar valor",
+    showAmount: "Mostrar valor",
   },
 } as const;
 

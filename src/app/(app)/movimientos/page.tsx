@@ -2,6 +2,7 @@ import { Download } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { getActiveTitular } from "@/lib/titular";
 import { TransactionList, type TransactionRow } from "@/components/app/transaction-list";
+import { HideableAmount } from "@/components/app/hideable-amount";
 import { fetchFilteredTransactions } from "@/lib/transactions";
 import { transactionMessages } from "@/config/messages";
 import { formatCurrency, formatMonthLabel } from "@/lib/format";
@@ -182,9 +183,12 @@ export default async function MovimientosPage({
             <p className="text-xs text-muted-foreground">
               {transactionMessages.summary.totalIngresos}
             </p>
-            <p className="mt-1 text-lg font-semibold tabular-nums text-success">
-              {formatCurrency(totalIngresos)}
-            </p>
+            <HideableAmount
+              amount={totalIngresos}
+              className="mt-1 text-lg font-semibold tabular-nums text-success"
+              hideLabel={transactionMessages.summary.hideAmount}
+              showLabel={transactionMessages.summary.showAmount}
+            />
           </div>
         </div>
       )}

@@ -6,6 +6,7 @@ import { ArrowDownLeft, ArrowUpRight } from "lucide-react";
 import { formatCurrency, formatDate } from "@/lib/format";
 import { transactionMessages } from "@/config/messages";
 import { undoTransaction } from "@/app/(app)/movimientos/transaction-actions";
+import { useAmountVisibility } from "@/lib/amount-visibility";
 import { cn } from "@/lib/utils";
 
 export interface TransactionRow {
@@ -20,6 +21,7 @@ export interface TransactionRow {
 
 export function TransactionList({ items }: { items: TransactionRow[] }) {
   const router = useRouter();
+  const { hidden: amountsHidden } = useAmountVisibility();
   const [isPending, startTransition] = React.useTransition();
   const [pendingId, setPendingId] = React.useState<string | null>(null);
   const [error, setError] = React.useState<string | null>(null);
@@ -86,9 +88,11 @@ export function TransactionList({ items }: { items: TransactionRow[] }) {
                     "text-sm font-semibold tabular-nums",
                     isIngreso ? "text-success" : "text-foreground"
                   )}
+                  aria-hidden={isIngreso && amountsHidden}
                 >
-                  {isIngreso ? "+" : "-"}
-                  {formatCurrency(t.monto)}
+                  {isIngreso && amountsHidden
+                    ? "••••••"
+                    : `${isIngreso ? "+" : "-"}${formatCurrency(t.monto)}`}
                 </span>
                 <button
                   type="button"
