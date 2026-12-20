@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { Controller, useForm } from "react-hook-form";
+import { Controller, useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import {
   Dialog,
@@ -11,16 +11,20 @@ import {
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
+import { NumberInput } from "@/components/forms/number-input";
 import { FormField } from "@/components/forms/form-field";
 import { ChipSelect } from "@/components/app/chip-select";
-import { transactionMessages } from "@/config/messages";
+import { cardMessages, duplicateMessages, transactionMessages } from "@/config/messages";
 import {
   transactionFormSchema,
   type TransactionFormValues,
   type TransactionType,
 } from "@/lib/validations/transaction";
 import { todayISO } from "@/lib/format";
-import { createTransaction } from "@/app/(app)/movimientos/transaction-actions";
+import { parseMonto } from "@/lib/validations/monto";
+import type { ActionOutcome } from "@/components/app/record-form";
+import { createTransaction, undoTransaction } from "@/app/(app)/movimientos/transaction-actions";
+import { registerCardPurchase, undoCardPurchase } from "@/app/(app)/deudas/actions";
 
 type FormValues = TransactionFormValues;
 
@@ -33,6 +37,7 @@ interface CategoryOption {
   id: string;
   nombre: string;
   tipo_movimiento: "gasto" | "ingreso" | "ambos";
+  sistema?: boolean;
 }
 
 interface AddTransactionDialogProps {
@@ -40,7 +45,9 @@ interface AddTransactionDialogProps {
   onOpenChange: (open: boolean) => void;
   accounts: AccountOption[];
   categories: CategoryOption[];
-  onSaved: (result: { monto: number; tipo: TransactionType; transactionId: string }) => void;
+  /** Tarjetas de crédito: se ofrecen junto a las cuentas al registrar un gasto. */
+  cards: AccountOption[];
+  onSaved: (result: { monto: number; undo: () => Promise<ActionOutcome> }) => void;
 }
 
 export function AddTransactionDialog({
@@ -48,6 +55,7 @@ export function AddTransactionDialog({
   onOpenChange,
   accounts,
   categories,
+  cards,
   onSaved,
 }: AddTransactionDialogProps) {
   const [isPending, startTransition] = React.useTransition();
@@ -65,8 +73,13 @@ export function AddTransactionDialog({
     },
   });
 
-  const tipo = form.watch("tipo");
+  const tipo = useWatch({ control: form.control, name: "tipo" });
+  const categoryId = useWatch({ control: form.control, name: "categoryId" });
+  const accountId = useWatch({ control: form.control, name: "accountId" });
+  const conTarjeta = cards.some((c) => c.id === accountId);
   const errors = form.formState.errors;
+  const avisoDuplicado =
+    tipo === "gasto" && categories.some((c) => c.id === categoryId && c.sistema);
 
   const categoryOptions = [
     { value: "", label: "Sin categoría" },
@@ -99,23 +112,40 @@ export function AddTransactionDialog({
     formData.set("descripcion", values.descripcion ?? "");
 
     startTransition(async () => {
-      const result = await createTransaction(formData);
+      if (conTarjeta) {
+        const r = await registerCardPurchase(values.accountId, formData);
+        const id = r.purchaseId;
+        if (!r.success || !id) {
+          setFormError(r.error ?? "No se pudo guardar la compra.");
+          return;
+        }
+        onSaved({
+          monto: parseMonto(values.monto),
+          undo: () => undoCardPurchase(id, values.accountId),
+        });
+        return resetAndClose();
+      }
+      let result = await createTransaction(formData);
+      if (result.needsConfirm) {
+        if (!window.confirm(result.needsConfirm)) return;
+        formData.set("confirmado", "1");
+        result = await createTransaction(formData);
+      }
       if (!result.success || !result.transactionId) {
         setFormError(result.error ?? "No se pudo guardar el movimiento.");
         return;
       }
-      onSaved({
-        monto: result.monto ?? 0,
-        tipo: values.tipo,
-        transactionId: result.transactionId,
-      });
+      const id = result.transactionId;
+      onSaved({ monto: result.monto ?? 0, undo: () => undoTransaction(id) });
       resetAndClose();
     });
   }
 
   return (
     <Dialog open={open} onOpenChange={(next) => (next ? onOpenChange(true) : resetAndClose())}>
-      <DialogContent className="sm:max-w-md">
+      {/* M1: por debajo de sm es un panel anclado abajo (§1.1), con "Guardar"
+          fijo al pie para que el teclado numérico no lo saque de la vista. */}
+      <DialogContent className="max-sm:top-auto max-sm:bottom-0 max-sm:max-h-[90dvh] max-sm:max-w-full max-sm:translate-y-0 max-sm:rounded-b-none max-sm:pb-0 sm:max-w-md">
         <DialogHeader>
           <DialogTitle>{transactionMessages.formTitle[tipo]}</DialogTitle>
         </DialogHeader>
@@ -130,9 +160,15 @@ export function AddTransactionDialog({
             name="tipo"
             render={({ field }) => (
               <ChipSelect
-                aria-label={transactionMessages.fields.monto.label}
+                aria-label={transactionMessages.filters.type}
                 value={field.value}
-                onChange={(v) => field.onChange(v as TransactionType)}
+                onChange={(v) => {
+                  field.onChange(v as TransactionType);
+                  // Un ingreso no entra a una tarjeta.
+                  if (v === "ingreso" && conTarjeta) {
+                    form.setValue("accountId", accounts[0]?.id ?? "");
+                  }
+                }}
                 options={[
                   { value: "gasto", label: transactionMessages.type.gasto },
                   { value: "ingreso", label: transactionMessages.type.ingreso },
@@ -146,9 +182,8 @@ export function AddTransactionDialog({
             label={transactionMessages.fields.monto.label}
             error={errors.monto?.message}
           >
-            <input
+            <NumberInput
               id="monto"
-              inputMode="decimal"
               autoFocus
               placeholder={transactionMessages.fields.monto.placeholder}
               aria-invalid={!!errors.monto}
@@ -170,10 +205,16 @@ export function AddTransactionDialog({
                   aria-label={transactionMessages.fields.cuenta.label}
                   value={field.value}
                   onChange={field.onChange}
-                  options={accounts.map((a) => ({ value: a.id, label: a.nombre }))}
+                  options={[...accounts, ...(tipo === "gasto" ? cards : [])].map((a) => ({
+                    value: a.id,
+                    label: a.nombre,
+                  }))}
                 />
               )}
             />
+            {conTarjeta && (
+              <p className="text-xs text-muted-foreground">{cardMessages.quickHint}</p>
+            )}
           </FormField>
 
           <FormField id="categoryId" label={transactionMessages.fields.categoria.label}>
@@ -189,6 +230,11 @@ export function AddTransactionDialog({
                 />
               )}
             />
+            {avisoDuplicado && (
+              <p className="text-xs text-warning-text" role="status">
+                {duplicateMessages.systemCategory}
+              </p>
+            )}
           </FormField>
 
           <FormField
@@ -200,7 +246,7 @@ export function AddTransactionDialog({
               id="fecha"
               type="date"
               aria-invalid={!!errors.fecha}
-              className="h-9 w-full rounded-lg border border-input bg-transparent px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 aria-invalid:border-2 aria-invalid:border-destructive"
+              className="h-11 w-full rounded-lg border border-input bg-transparent px-2.5 text-base outline-none md:h-9 md:text-sm focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 aria-invalid:border-2 aria-invalid:border-destructive"
               {...form.register("fecha")}
             />
           </FormField>
@@ -220,9 +266,11 @@ export function AddTransactionDialog({
             </p>
           )}
 
-          <Button type="submit" className="w-full" loading={isPending}>
-            {isPending ? transactionMessages.submitLoading : transactionMessages.submit}
-          </Button>
+          <div className="sticky bottom-0 -mx-4 bg-popover px-4 pt-2 pb-4 sm:static sm:mx-0 sm:p-0">
+            <Button type="submit" className="h-11 w-full text-base" loading={isPending}>
+              {isPending ? transactionMessages.submitLoading : transactionMessages.submit}
+            </Button>
+          </div>
         </form>
       </DialogContent>
     </Dialog>

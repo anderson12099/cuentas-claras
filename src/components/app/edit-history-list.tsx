@@ -13,11 +13,14 @@ export function EditHistoryList({
   fieldLabels,
   title,
   empty,
+  formatValue = (_campo, valor) => valor,
 }: {
   edits: EditLogRow[];
   fieldLabels: Record<string, string>;
   title: string;
   empty: string;
+  /** Traduce valores crudos (p. ej. ids de categoría) a algo legible. */
+  formatValue?: (campo: string, valor: string | null) => string | null;
 }) {
   return (
     <div>
@@ -34,7 +37,7 @@ export function EditHistoryList({
                 {fieldLabels[e.campo] ?? e.campo}
               </p>
               <p className="truncate text-xs text-muted-foreground">
-                {e.valor_anterior ?? "—"} → {e.valor_nuevo ?? "—"}
+                {formatValue(e.campo, e.valor_anterior) ?? "—"} → {formatValue(e.campo, e.valor_nuevo) ?? "—"}
               </p>
               <p className="text-xs text-muted-foreground">
                 {formatDate(e.changed_at.slice(0, 10))}

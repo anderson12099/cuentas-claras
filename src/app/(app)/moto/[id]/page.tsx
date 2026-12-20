@@ -1,4 +1,4 @@
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { getActiveTitular } from "@/lib/titular";
 import { fetchEditHistory } from "@/lib/audit-log";
@@ -37,6 +37,9 @@ export default async function MotorcycleDetailPage({
   if (!moto) {
     notFound();
   }
+  if (moto.estado === "anulada") {
+    redirect("/moto");
+  }
 
   const { data: payments } = await supabase
     .from("motorcycle_payment")
@@ -63,10 +66,11 @@ export default async function MotorcycleDetailPage({
       edits={edits}
       moto={{
         ...moto,
-        valor_inicial: moto.valor_inicial != null ? Number(moto.valor_inicial) : null,
-        saldo_financiacion: Number(moto.saldo_financiacion),
-        cuota_pactada: Number(moto.cuota_pactada),
-        tasa_interes_mensual: Number(moto.tasa_interes_mensual),
+        valor_inicial: numOrNull(moto.valor_inicial),
+        // null en una moto "solo gastos" (R4)
+        saldo_financiacion: numOrNull(moto.saldo_financiacion),
+        cuota_pactada: numOrNull(moto.cuota_pactada),
+        tasa_interes_mensual: numOrNull(moto.tasa_interes_mensual),
       }}
       payments={(payments ?? []).map((p) => ({
         ...p,
@@ -82,3 +86,5 @@ export default async function MotorcycleDetailPage({
     />
   );
 }
+
+const numOrNull = (v: number | string | null) => (v != null ? Number(v) : null);

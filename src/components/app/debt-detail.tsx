@@ -3,22 +3,28 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useForm } from "react-hook-form";
-import { zodResolver } from "@hookform/resolvers/zod";
 import { ArrowLeft } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { FormField } from "@/components/forms/form-field";
-import { formatCurrency, formatDate, todayISO } from "@/lib/format";
-import { debtMessages } from "@/config/messages";
-import {
-  debtPaymentFormSchema,
-  type DebtPaymentFormValues,
-} from "@/lib/validations/debt";
+import { RecordList, type RecordRow } from "@/components/app/record-list";
+import { EditRecordDialog, RegisterRecordButton } from "@/components/app/record-form";
+import { formatCurrency, formatDate } from "@/lib/format";
+import { cardMessages, debtMessages, recordMessages, voidMessages } from "@/config/messages";
 import {
   registerDebtPayment,
+  updateDebtPayment,
   undoDebtPayment,
+  updateCardPurchase,
+  undoCardPurchase,
   markDebtPaid,
+  annulDebt,
 } from "@/app/(app)/deudas/actions";
+import {
+  RegisterPurchaseButton,
+  usePurchaseFields,
+  type LinkableLoan,
+} from "@/components/app/card-purchase";
+import { CatalogContext } from "@/components/app/transaction-list";
+import { VoidEntityButton } from "@/components/app/void-entity";
 import { EditDebtDialog } from "@/components/app/edit-debt-dialog";
 import { EditHistoryList } from "@/components/app/edit-history-list";
 import type { EditLogRow } from "@/lib/audit-log";
@@ -29,11 +35,22 @@ export interface DebtPaymentRow {
   monto: number;
   fecha: string;
   estado: "activo" | "anulado";
+  created_at: string;
+}
+
+export interface CardPurchaseRow extends DebtPaymentRow {
+  descripcion: string | null;
+  cuotas: number;
+  category_id: string | null;
+  categoria: string | null;
+  /** Compra hecha para otra persona: quién la debe y cuánto le falta. */
+  prestamo: { persona: string; saldo: number } | null;
 }
 
 export interface DebtDetail {
   id: string;
   acreedor: string;
+  descripcion: string | null;
   monto_inicial: number;
   saldo_pendiente: number;
   estado: "activa" | "pagada";
@@ -41,54 +58,27 @@ export interface DebtDetail {
   fecha_vencimiento: string | null;
   cuota_pactada: number | null;
   frecuencia: string | null;
+  es_tarjeta: boolean;
 }
 
 export function DebtDetailView({
   debt,
   payments,
+  purchases,
+  loans,
   edits,
 }: {
   debt: DebtDetail;
   payments: DebtPaymentRow[];
+  purchases: CardPurchaseRow[];
+  /** Préstamos ya registrados que se pueden enlazar a una compra. */
+  loans: LinkableLoan[];
   edits: EditLogRow[];
 }) {
   const router = useRouter();
   const [isPending, startTransition] = React.useTransition();
   const [error, setError] = React.useState<string | undefined>();
-
-  const form = useForm<DebtPaymentFormValues>({
-    resolver: zodResolver(debtPaymentFormSchema),
-    defaultValues: { monto: "", fecha: todayISO() },
-  });
-  const errors = form.formState.errors;
-
-  function onSubmit(values: DebtPaymentFormValues) {
-    setError(undefined);
-    const formData = new FormData();
-    formData.set("monto", values.monto);
-    formData.set("fecha", values.fecha);
-
-    startTransition(async () => {
-      const result = await registerDebtPayment(debt.id, formData);
-      if (!result.success) {
-        setError(result.error ?? "No se pudo guardar el abono.");
-        return;
-      }
-      form.reset({ monto: "", fecha: todayISO() });
-      router.refresh();
-    });
-  }
-
-  function handleUndo(paymentId: string) {
-    startTransition(async () => {
-      const result = await undoDebtPayment(paymentId, debt.id);
-      if (!result.success) {
-        setError(result.error);
-        return;
-      }
-      router.refresh();
-    });
-  }
+  const [selectedId, setSelectedId] = React.useState<string | null>(null);
 
   function handleMarkPaid() {
     if (!window.confirm(debtMessages.detail.markPaidConfirm)) return;
@@ -102,21 +92,60 @@ export function DebtDetailView({
     });
   }
 
-  const activePayments = payments.filter((p) => p.estado === "activo");
+  const purchaseFields = usePurchaseFields();
+  const { categories } = React.use(CatalogContext);
+  // En una tarjeta el signo es el de la deuda: la compra resta, el pago suma.
+  const rows: RecordRow[] = [
+    ...payments.map((p) => ({
+      id: p.id,
+      titulo: debt.es_tarjeta ? cardMessages.pago : debtMessages.abono,
+      contexto: debt.es_tarjeta ? null : debt.acreedor,
+      fecha: p.fecha,
+      monto: p.monto,
+      direccion: debt.es_tarjeta ? ("entra" as const) : ("sale" as const),
+      anulado: p.estado === "anulado",
+      orden: p.fecha + p.created_at,
+    })),
+    ...purchases.map((c) => ({
+      id: c.id,
+      titulo: c.descripcion || cardMessages.compra,
+      contexto: [
+        c.prestamo
+          ? c.prestamo.saldo > 0
+            ? cardMessages.teDebe(c.prestamo.persona, formatCurrency(c.prestamo.saldo))
+            : cardMessages.tePago(c.prestamo.persona)
+          : c.categoria,
+        c.cuotas > 1 ? cardMessages.meses(c.cuotas) : null,
+      ]
+        .filter(Boolean)
+        .join(" · "),
+      fecha: c.fecha,
+      monto: c.monto,
+      direccion: "sale" as const,
+      anulado: c.estado === "anulado",
+      orden: c.fecha + c.created_at,
+    })),
+  ].sort((a, b) => b.orden.localeCompare(a.orden));
+  const selectedRow = rows.find((r) => r.id === selectedId) ?? null;
+  const selected = payments.find((p) => p.id === selectedId);
+  const selectedPurchase = purchases.find((c) => c.id === selectedId);
 
   return (
     <div className="space-y-6">
       <Link
         href="/deudas"
-        className="inline-flex items-center gap-1.5 text-sm font-medium text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
+        className="inline-flex min-h-11 items-center gap-1.5 text-sm font-medium text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
       >
         <ArrowLeft className="size-4" aria-hidden="true" />
         {debtMessages.detail.back}
       </Link>
 
+      {/* Escritorio (lg): resumen + registrar a la izquierda, historial a la derecha. */}
+      <div className="space-y-6 lg:grid lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:items-start lg:gap-8 lg:space-y-0">
+        <div className="space-y-6">
       <div className="rounded-xl border border-border p-4">
         <div className="flex items-center justify-between gap-3">
-          <h1 className="min-w-0 truncate text-lg font-semibold text-foreground">
+          <h1 className="min-w-0 truncate text-xl font-semibold text-foreground">
             {debt.acreedor}
           </h1>
           <div className="flex shrink-0 items-center gap-1">
@@ -136,17 +165,30 @@ export function DebtDetailView({
           </div>
         </div>
 
+        {debt.descripcion && (
+          <p className="mt-1 text-sm break-words text-muted-foreground">{debt.descripcion}</p>
+        )}
+
         <p className="mt-2 text-2xl font-semibold tracking-tight text-foreground">
-          {formatCurrency(debt.saldo_pendiente)}
+          {formatCurrency(Math.max(0, debt.saldo_pendiente))}
         </p>
-        <p className="text-xs text-muted-foreground">{debtMessages.detail.saldoPendiente}</p>
+        <p className="text-xs text-muted-foreground">
+          {debt.es_tarjeta ? cardMessages.debes : debtMessages.detail.saldoPendiente}
+        </p>
+        {debt.saldo_pendiente < 0 && (
+          <p className="mt-1 text-xs text-warning-text">
+            {debtMessages.overpaid(formatCurrency(-debt.saldo_pendiente))}
+          </p>
+        )}
 
         <dl className="mt-4 grid grid-cols-2 gap-3 text-sm">
           <div>
-            <dt className="text-xs text-muted-foreground">{debtMessages.detail.montoInicial}</dt>
+            <dt className="text-xs text-muted-foreground">
+              {debt.es_tarjeta ? cardMessages.saldoAnterior : debtMessages.detail.montoInicial}
+            </dt>
             <dd className="font-medium text-foreground">{formatCurrency(debt.monto_inicial)}</dd>
           </div>
-          {debt.cuota_pactada != null && (
+          {debt.cuota_pactada != null && !debt.es_tarjeta && (
             <div>
               <dt className="text-xs text-muted-foreground">
                 {debtMessages.detail.cuotaPactada}
@@ -170,7 +212,7 @@ export function DebtDetailView({
               </dd>
             </div>
           )}
-          {debt.frecuencia && (
+          {debt.frecuencia && !debt.es_tarjeta && (
             <div>
               <dt className="text-xs text-muted-foreground">{debtMessages.detail.frecuencia}</dt>
               <dd className="font-medium text-foreground capitalize">{debt.frecuencia}</dd>
@@ -178,12 +220,15 @@ export function DebtDetailView({
           )}
         </dl>
 
+        {debt.es_tarjeta && (
+          <p className="mt-4 text-xs text-muted-foreground">{cardMessages.nota}</p>
+        )}
+
         {debt.estado === "activa" && (
           <Button
             type="button"
             variant="outline"
-            size="sm"
-            className="mt-4 w-full"
+            className="mt-4 h-11 w-full"
             loading={isPending}
             onClick={handleMarkPaid}
           >
@@ -192,45 +237,23 @@ export function DebtDetailView({
         )}
       </div>
 
+      <div className="flex flex-wrap gap-2">
+      {debt.es_tarjeta && <RegisterPurchaseButton debtId={debt.id} loans={loans} />}
       {debt.estado === "activa" && (
-        <div className="rounded-xl border border-border p-4">
-          <h2 className="mb-3 text-sm font-semibold text-foreground">
-            {debtMessages.paymentForm.title}
-          </h2>
-          <form onSubmit={form.handleSubmit(onSubmit)} noValidate className="min-w-0 space-y-3">
-            <FormField
-              id="monto"
-              label={debtMessages.paymentForm.fields.monto.label}
-              error={errors.monto?.message}
-            >
-              <input
-                id="monto"
-                inputMode="decimal"
-                placeholder={debtMessages.paymentForm.fields.monto.placeholder}
-                aria-invalid={!!errors.monto}
-                className="h-11 w-full rounded-lg border border-input bg-transparent px-3 text-xl font-semibold tracking-tight outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 aria-invalid:border-2 aria-invalid:border-destructive"
-                {...form.register("monto")}
-              />
-            </FormField>
-            <FormField
-              id="fecha"
-              label={debtMessages.paymentForm.fields.fecha.label}
-              error={errors.fecha?.message}
-            >
-              <input
-                id="fecha"
-                type="date"
-                aria-invalid={!!errors.fecha}
-                className="h-9 w-full rounded-lg border border-input bg-transparent px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 aria-invalid:border-2 aria-invalid:border-destructive"
-                {...form.register("fecha")}
-              />
-            </FormField>
-            <Button type="submit" className="w-full" loading={isPending}>
-              {isPending ? debtMessages.paymentForm.submitLoading : debtMessages.paymentForm.submit}
-            </Button>
-          </form>
-        </div>
+        <RegisterRecordButton
+          disabled={debt.es_tarjeta && debt.saldo_pendiente <= 0}
+          label={debtMessages.paymentForm.title}
+          config={{
+            submitLabel: () => debtMessages.paymentForm.title,
+            onSubmit: async (fd) => {
+              const r = await registerDebtPayment(debt.id, fd);
+              const id = r.paymentId;
+              return { ...r, undo: id ? () => undoDebtPayment(id, debt.id) : undefined };
+            },
+          }}
+        />
       )}
+      </div>
 
       {error && (
         <p className="text-sm text-destructive" role="alert">
@@ -238,34 +261,64 @@ export function DebtDetailView({
         </p>
       )}
 
+      <VoidEntityButton
+        label={voidMessages.debt}
+        backHref="/deudas"
+        action={() => annulDebt(debt.id)}
+      />
+        </div>
+        <div className="min-w-0 space-y-6">
       <div>
         <h2 className="mb-2 text-sm font-semibold text-foreground">
-          {debtMessages.detail.history}
+          {debt.es_tarjeta ? cardMessages.history : debtMessages.detail.history}
         </h2>
-        {activePayments.length === 0 ? (
-          <p className="rounded-lg border border-dashed border-border p-4 text-center text-sm text-muted-foreground">
-            {debtMessages.detail.historyEmpty}
-          </p>
-        ) : (
-          <ul className="divide-y divide-border">
-            {activePayments.map((p) => (
-              <li key={p.id} className="flex items-center justify-between gap-3 py-3">
-                <div className="min-w-0">
-                  <p className="text-sm font-medium text-foreground">{formatCurrency(p.monto)}</p>
-                  <p className="text-xs text-muted-foreground">{formatDate(p.fecha)}</p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => handleUndo(p.id)}
-                  className="shrink-0 text-sm font-medium text-muted-foreground underline underline-offset-2 hover:text-foreground"
-                >
-                  {debtMessages.undo}
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
+        <RecordList
+          items={rows}
+          empty={debt.es_tarjeta ? cardMessages.historyEmpty : debtMessages.detail.historyEmpty}
+          onSelect={(row) => setSelectedId(row.id)}
+        />
       </div>
+
+      <EditRecordDialog
+        row={selectedRow}
+        onClose={() => setSelectedId(null)}
+        entidadTipo={selectedPurchase ? "debt_purchase" : "debt_payment"}
+        config={
+          selectedPurchase
+            ? {
+                ...purchaseFields({
+                  ajena: selectedPurchase.prestamo !== null,
+                  cuotas: selectedPurchase.cuotas,
+                }),
+                defaults: {
+                  monto: selectedPurchase.monto,
+                  fecha: selectedPurchase.fecha,
+                  descripcion: selectedPurchase.descripcion ?? "",
+                  chips: {
+                    categoryId: selectedPurchase.category_id ?? "",
+                    cuotas: String(selectedPurchase.cuotas),
+                  },
+                },
+                submitLabel: () => recordMessages.saveChanges,
+                onSubmit: (fd) => updateCardPurchase(selectedPurchase.id, debt.id, fd),
+              }
+            : selected && {
+            defaults: { monto: selected.monto, fecha: selected.fecha },
+            submitLabel: () => recordMessages.saveChanges,
+            onSubmit: (fd) => updateDebtPayment(selected.id, debt.id, fd),
+          }
+        }
+        onAnular={
+          selectedPurchase
+            ? () => undoCardPurchase(selectedPurchase.id, debt.id)
+            : selected && (() => undoDebtPayment(selected.id, debt.id))
+        }
+        formatHistoryValue={(campo, valor) =>
+          campo === "category_id" && valor
+            ? (categories.find((c) => c.id === valor)?.nombre ?? valor)
+            : valor
+        }
+      />
 
       <EditHistoryList
         edits={edits}
@@ -273,6 +326,8 @@ export function DebtDetailView({
         title={debtMessages.editHistory.title}
         empty={debtMessages.editHistory.empty}
       />
+        </div>
+      </div>
     </div>
   );
 }

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { parseMonto } from "@/lib/validations/monto";
 import { validationMessages } from "@/config/messages";
 
 export const transactionTypeValues = ["gasto", "ingreso"] as const;
@@ -22,7 +23,7 @@ const baseShape = {
 export const transactionFormSchema = z.object({
   ...baseShape,
   monto: montoString.refine(
-    (val) => Number(val.replace(/[^\d]/g, "")) > 0,
+    (val) => parseMonto(val) > 0,
     validationMessages.monto.positive
   ),
 });
@@ -36,7 +37,7 @@ export type TransactionFormValues = z.infer<typeof transactionFormSchema>;
 export const transactionSchema = z.object({
   ...baseShape,
   monto: montoString
-    .transform((val) => Number(val.replace(/[^\d]/g, "")))
+    .transform((val) => parseMonto(val))
     .pipe(z.number().positive(validationMessages.monto.positive)),
 });
 export type TransactionValues = z.infer<typeof transactionSchema>;

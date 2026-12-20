@@ -182,7 +182,7 @@ export function AuthCard({ initialMode, serverError, notice }: AuthCardProps) {
             </p>
           )}
 
-          <Button type="submit" className="w-full" loading={isPending}>
+          <Button type="submit" className="h-11 w-full text-base" loading={isPending}>
             {isPending ? copy.submitLoading : copy.submit}
           </Button>
         </form>

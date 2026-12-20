@@ -13,6 +13,7 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { ChipSelect } from "@/components/app/chip-select";
 import { titularMessages } from "@/config/messages";
+import { cn } from "@/lib/utils";
 import { setActiveTitular, createTitular } from "@/app/(app)/actions";
 
 interface TitularOption {
@@ -29,9 +30,11 @@ interface TitularOption {
 export function TitularSwitcher({
   titulares,
   activeTitularId,
+  className,
 }: {
   titulares: TitularOption[];
   activeTitularId: string | null;
+  className?: string;
 }) {
   const router = useRouter();
   const [open, setOpen] = React.useState(false);
@@ -86,8 +89,12 @@ export function TitularSwitcher({
       <button
         type="button"
         onClick={() => setOpen(true)}
-        aria-label={titularMessages.switcherLabel}
-        className="flex items-center gap-1 rounded-lg px-1.5 py-1 text-sm font-medium text-foreground outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+        // El nombre accesible empieza por el nombre visible (WCAG 2.5.3, B2).
+        aria-label={`${activeTitular?.nombre ?? "—"} — ${titularMessages.switcherLabel.toLowerCase()}`}
+        className={cn(
+          "flex min-h-11 items-center gap-1 rounded-lg px-1.5 py-1 text-sm font-medium text-foreground outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
+          className
+        )}
       >
         <span className="max-w-24 truncate sm:max-w-40">{activeTitular?.nombre ?? "—"}</span>
         <ChevronDown className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />

@@ -68,6 +68,9 @@ export function PeriodFilterDialog({
     setOpen(false);
   }
 
+  const triggerText =
+    mode === "mes" ? formatMonthLabel(mes) : dashboardMessages.periodFilter.anioLabel(anio);
+
   const isCurrentDraft =
     draftMode === "mes" ? draftMes === currentMonthISO() : draftAnio === currentYearISO();
 
@@ -78,11 +81,12 @@ export function PeriodFilterDialog({
         variant="ghost"
         size="sm"
         onClick={openDialog}
-        aria-label={dashboardMessages.periodFilter.triggerLabel}
-        className="gap-1.5 text-muted-foreground"
+        // El nombre accesible empieza por el texto visible (WCAG 2.5.3).
+        aria-label={`${triggerText} — ${dashboardMessages.periodFilter.triggerLabel.toLowerCase()}`}
+        className="h-11 gap-1.5 border border-border px-3 text-sm font-medium text-foreground md:h-9"
       >
-        <SlidersHorizontal className="size-3.5" aria-hidden="true" />
-        {mode === "mes" ? formatMonthLabel(mes) : dashboardMessages.periodFilter.anioLabel(anio)}
+        <SlidersHorizontal className="size-3.5 text-muted-foreground" aria-hidden="true" />
+        {triggerText}
       </Button>
 
       <Dialog open={open} onOpenChange={setOpen}>

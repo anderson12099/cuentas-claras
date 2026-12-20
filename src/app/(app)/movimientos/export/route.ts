@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { getActiveTitular } from "@/lib/titular";
-import { fetchFilteredTransactions } from "@/lib/transactions";
+import { fetchAllFilteredTransactions } from "@/lib/transactions";
 
 /** Escapa un valor para CSV: solo envuelve en comillas si trae coma, comilla o salto de línea. */
 function csvEscape(value: string): string {
@@ -14,7 +14,7 @@ function csvEscape(value: string): string {
 /**
  * Exportación básica a CSV de movimientos (docs/04-casos-de-uso.md, caso 21
  * — MVP). Respeta los mismos filtros combinables de `/movimientos`
- * (tipo/categoría/cuenta/mes/texto), vía `fetchFilteredTransactions` — el
+ * (tipo/categoría/cuenta/mes/texto), vía `fetchAllFilteredTransactions` — el
  * mismo helper que arma la lista en pantalla, para que el archivo nunca se
  * desalinee de lo que el usuario está viendo.
  */
@@ -38,10 +38,12 @@ export async function GET(request: Request) {
     categoria: url.searchParams.get("categoria") ?? undefined,
     cuenta: url.searchParams.get("cuenta") ?? undefined,
     mes: url.searchParams.get("mes") ?? undefined,
+    desde: url.searchParams.get("desde") ?? undefined,
+    hasta: url.searchParams.get("hasta") ?? undefined,
     q: url.searchParams.get("q") ?? undefined,
   };
 
-  const items = await fetchFilteredTransactions(supabase, titular.id, filters);
+  const items = await fetchAllFilteredTransactions(supabase, titular.id, filters);
 
   const header = ["Fecha", "Tipo", "Categoría", "Cuenta", "Descripción", "Valor"];
   const rows = items.map((t) => [

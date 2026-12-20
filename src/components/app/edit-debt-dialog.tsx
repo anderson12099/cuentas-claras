@@ -2,13 +2,15 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { Controller, useForm } from "react-hook-form";
+import { Controller, useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import { NumberInput } from "@/components/forms/number-input";
 import { FormField } from "@/components/forms/form-field";
+import { montoToInput } from "@/lib/validations/monto";
 import { ChipSelect } from "@/components/app/chip-select";
-import { debtMessages } from "@/config/messages";
+import { cardMessages, debtMessages } from "@/config/messages";
 import {
   debtEditFormSchema,
   type DebtEditFormValues,
@@ -33,12 +35,14 @@ export function EditDebtDialog({ debt }: { debt: DebtDetail }) {
 
   const defaultValues: DebtEditFormValues = {
     acreedor: debt.acreedor,
-    montoInicial: String(debt.monto_inicial),
-    saldoPendiente: String(debt.saldo_pendiente),
+    descripcion: debt.descripcion ?? "",
+    montoInicial: montoToInput(debt.monto_inicial),
+    saldoPendiente: montoToInput(Math.max(0, debt.saldo_pendiente)),
     fechaInicio: debt.fecha_inicio,
     fechaVencimiento: debt.fecha_vencimiento ?? "",
-    cuotaPactada: debt.cuota_pactada != null ? String(debt.cuota_pactada) : "",
+    cuotaPactada: montoToInput(debt.cuota_pactada),
     frecuencia: (debt.frecuencia as DebtEditFormValues["frecuencia"]) ?? "",
+    esTarjeta: debt.es_tarjeta,
   };
 
   const form = useForm<DebtEditFormValues>({
@@ -46,6 +50,7 @@ export function EditDebtDialog({ debt }: { debt: DebtDetail }) {
     defaultValues,
   });
   const errors = form.formState.errors;
+  const esTarjeta = useWatch({ control: form.control, name: "esTarjeta" });
 
   function resetAndClose() {
     form.reset(defaultValues);
@@ -57,12 +62,14 @@ export function EditDebtDialog({ debt }: { debt: DebtDetail }) {
     setFormError(undefined);
     const formData = new FormData();
     formData.set("acreedor", values.acreedor);
+    formData.set("descripcion", values.descripcion ?? "");
     formData.set("montoInicial", values.montoInicial);
     formData.set("saldoPendiente", values.saldoPendiente);
     formData.set("fechaInicio", values.fechaInicio);
     formData.set("fechaVencimiento", values.fechaVencimiento ?? "");
     formData.set("cuotaPactada", values.cuotaPactada ?? "");
     formData.set("frecuencia", values.frecuencia ?? "");
+    formData.set("esTarjeta", values.esTarjeta ? "1" : "");
 
     startTransition(async () => {
       const result = await updateDebt(debt.id, formData);
@@ -88,6 +95,25 @@ export function EditDebtDialog({ debt }: { debt: DebtDetail }) {
           </DialogHeader>
 
           <form className="min-w-0 space-y-4" onSubmit={form.handleSubmit(onSubmit)} noValidate>
+            <FormField id="edit-esTarjeta" label={cardMessages.question}>
+              <Controller
+                control={form.control}
+                name="esTarjeta"
+                render={({ field }) => (
+                  <ChipSelect
+                    aria-label={cardMessages.question}
+                    value={field.value ? "1" : ""}
+                    onChange={(v) => field.onChange(v === "1")}
+                    options={[
+                      { value: "", label: cardMessages.no },
+                      { value: "1", label: cardMessages.yes },
+                    ]}
+                  />
+                )}
+              />
+              {esTarjeta && <p className="text-xs text-muted-foreground">{cardMessages.hint}</p>}
+            </FormField>
+
             <FormField
               id="edit-acreedor"
               label={debtMessages.fields.acreedor.label}
@@ -98,19 +124,35 @@ export function EditDebtDialog({ debt }: { debt: DebtDetail }) {
                 autoFocus
                 placeholder={debtMessages.fields.acreedor.placeholder}
                 aria-invalid={!!errors.acreedor}
-                className="h-9 w-full rounded-lg border border-input bg-transparent px-2.5 text-sm outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 aria-invalid:border-2 aria-invalid:border-destructive"
+                className="h-11 w-full rounded-lg border border-input bg-transparent px-2.5 text-base outline-none md:h-9 md:text-sm placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 aria-invalid:border-2 aria-invalid:border-destructive"
                 {...form.register("acreedor")}
               />
             </FormField>
 
             <FormField
-              id="edit-montoInicial"
-              label={debtMessages.fields.montoInicial.label}
-              error={errors.montoInicial?.message}
+              id="edit-descripcion"
+              label={debtMessages.fields.descripcion.label}
+              error={errors.descripcion?.message}
             >
               <input
+                id="edit-descripcion"
+                maxLength={200}
+                placeholder={debtMessages.fields.descripcion.placeholder}
+                aria-invalid={!!errors.descripcion}
+                className="h-11 w-full rounded-lg border border-input bg-transparent px-2.5 text-base outline-none md:h-9 md:text-sm placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 aria-invalid:border-2 aria-invalid:border-destructive"
+                {...form.register("descripcion")}
+              />
+            </FormField>
+
+            <FormField
+              id="edit-montoInicial"
+              label={
+                esTarjeta ? cardMessages.saldoAnterior : debtMessages.fields.montoInicial.label
+              }
+              error={errors.montoInicial?.message}
+            >
+              <NumberInput
                 id="edit-montoInicial"
-                inputMode="decimal"
                 placeholder={debtMessages.fields.montoInicial.placeholder}
                 aria-invalid={!!errors.montoInicial}
                 className="h-11 w-full rounded-lg border border-input bg-transparent px-3 text-xl font-semibold tracking-tight outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 aria-invalid:border-2 aria-invalid:border-destructive"
@@ -123,12 +165,11 @@ export function EditDebtDialog({ debt }: { debt: DebtDetail }) {
               label={debtMessages.fields.saldoPendiente.label}
               error={errors.saldoPendiente?.message}
             >
-              <input
+              <NumberInput
                 id="edit-saldoPendiente"
-                inputMode="decimal"
                 placeholder={debtMessages.fields.saldoPendiente.placeholder}
                 aria-invalid={!!errors.saldoPendiente}
-                className="h-9 w-full rounded-lg border border-input bg-transparent px-2.5 text-sm outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 aria-invalid:border-2 aria-invalid:border-destructive"
+                className="h-11 w-full rounded-lg border border-input bg-transparent px-2.5 text-base outline-none md:h-9 md:text-sm placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 aria-invalid:border-2 aria-invalid:border-destructive"
                 {...form.register("saldoPendiente")}
               />
             </FormField>
@@ -142,7 +183,7 @@ export function EditDebtDialog({ debt }: { debt: DebtDetail }) {
                 id="edit-fechaInicio"
                 type="date"
                 aria-invalid={!!errors.fechaInicio}
-                className="h-9 w-full rounded-lg border border-input bg-transparent px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 aria-invalid:border-2 aria-invalid:border-destructive"
+                className="h-11 w-full rounded-lg border border-input bg-transparent px-2.5 text-base outline-none md:h-9 md:text-sm focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 aria-invalid:border-2 aria-invalid:border-destructive"
                 {...form.register("fechaInicio")}
               />
             </FormField>
@@ -151,22 +192,23 @@ export function EditDebtDialog({ debt }: { debt: DebtDetail }) {
               <input
                 id="edit-fechaVencimiento"
                 type="date"
-                className="h-9 w-full rounded-lg border border-input bg-transparent px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+                className="h-11 w-full rounded-lg border border-input bg-transparent px-2.5 text-base outline-none md:h-9 md:text-sm focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
                 {...form.register("fechaVencimiento")}
               />
             </FormField>
 
+            {!esTarjeta && (
+              <>
             <FormField
               id="edit-cuotaPactada"
               label={debtMessages.fields.cuotaPactada.label}
               error={errors.cuotaPactada?.message}
             >
-              <input
+              <NumberInput
                 id="edit-cuotaPactada"
-                inputMode="decimal"
                 placeholder={debtMessages.fields.cuotaPactada.placeholder}
                 aria-invalid={!!errors.cuotaPactada}
-                className="h-9 w-full rounded-lg border border-input bg-transparent px-2.5 text-sm outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 aria-invalid:border-2 aria-invalid:border-destructive"
+                className="h-11 w-full rounded-lg border border-input bg-transparent px-2.5 text-base outline-none md:h-9 md:text-sm placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 aria-invalid:border-2 aria-invalid:border-destructive"
                 {...form.register("cuotaPactada")}
               />
             </FormField>
@@ -191,6 +233,9 @@ export function EditDebtDialog({ debt }: { debt: DebtDetail }) {
                 )}
               />
             </FormField>
+
+              </>
+            )}
 
             {formError && (
               <p className="text-sm text-destructive" role="alert">

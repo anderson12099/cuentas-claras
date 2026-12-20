@@ -44,6 +44,7 @@ export const semanticTokens = {
   successForeground: "success-foreground",
   warning: "warning",
   warningForeground: "warning-foreground",
+  warningText: "warning-text", // textos de alerta; warning solo para fondos/indicadores
   error: "destructive",
   errorForeground: "destructive-foreground",
   info: "info",

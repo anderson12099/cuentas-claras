@@ -1,15 +1,22 @@
 "use server";
 
+import { dbError } from "@/lib/db-error";
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { getActiveTitular } from "@/lib/titular";
-import { debtSchema, debtEditSchema, debtPaymentSchema } from "@/lib/validations/debt";
+import {
+  cardPurchaseSchema,
+  debtSchema,
+  debtEditSchema,
+  debtPaymentSchema,
+} from "@/lib/validations/debt";
 
 export interface DebtActionResult {
   success: boolean;
   error?: string;
   debtId?: string;
   paymentId?: string;
+  purchaseId?: string;
 }
 
 /**
@@ -22,19 +29,29 @@ export interface DebtActionResult {
 export async function createDebt(formData: FormData): Promise<DebtActionResult> {
   const parsed = debtSchema.safeParse({
     acreedor: formData.get("acreedor"),
+    descripcion: formData.get("descripcion") ?? "",
     montoInicial: formData.get("montoInicial"),
     fechaInicio: formData.get("fechaInicio"),
     fechaVencimiento: formData.get("fechaVencimiento") ?? "",
     cuotaPactada: formData.get("cuotaPactada") ?? "",
     frecuencia: formData.get("frecuencia") ?? "",
+    esTarjeta: formData.get("esTarjeta") === "1",
   });
 
   if (!parsed.success) {
     return { success: false, error: parsed.error.issues[0]?.message };
   }
 
-  const { acreedor, montoInicial, fechaInicio, fechaVencimiento, cuotaPactada, frecuencia } =
-    parsed.data;
+  const {
+    acreedor,
+    descripcion,
+    montoInicial,
+    fechaInicio,
+    fechaVencimiento,
+    cuotaPactada,
+    frecuencia,
+    esTarjeta,
+  } = parsed.data;
 
   const supabase = await createClient();
   const titular = await getActiveTitular(supabase);
@@ -47,18 +64,20 @@ export async function createDebt(formData: FormData): Promise<DebtActionResult> 
     .insert({
       titular_id: titular.id,
       acreedor,
+      descripcion: descripcion || null,
       monto_inicial: montoInicial,
       saldo_pendiente: montoInicial,
       fecha_inicio: fechaInicio,
       fecha_vencimiento: fechaVencimiento || null,
       cuota_pactada: cuotaPactada ?? null,
       frecuencia: frecuencia || null,
+      es_tarjeta: esTarjeta,
     })
     .select("id")
     .single();
 
   if (error) {
-    return { success: false, error: error.message };
+    return { success: false, error: dbError(error) };
   }
 
   revalidatePath("/deudas");
@@ -111,7 +130,7 @@ export async function registerDebtPayment(
     .single();
 
   if (error) {
-    return { success: false, error: error.message };
+    return { success: false, error: dbError(error) };
   }
 
   revalidatePath(`/deudas/${debtId}`);
@@ -121,19 +140,96 @@ export async function registerDebtPayment(
 }
 
 /**
+ * Edita un abono (R6.2): monto y fecha. El trigger de la base recalcula el
+ * saldo por diferencia (rechaza si quedaría negativo), actualiza el
+ * movimiento de gasto generado y deja el cambio en audit_log — todo en la
+ * misma transacción del UPDATE (0014).
+ */
+export async function updateDebtPayment(
+  paymentId: string,
+  debtId: string,
+  formData: FormData
+): Promise<DebtActionResult> {
+  const parsed = debtPaymentSchema.safeParse({
+    monto: formData.get("monto"),
+    fecha: formData.get("fecha"),
+  });
+  if (!parsed.success) {
+    return { success: false, error: parsed.error.issues[0]?.message };
+  }
+
+  const supabase = await createClient();
+  const titular = await getActiveTitular(supabase);
+  if (!titular) {
+    return { success: false, error: "No hay un titular activo." };
+  }
+
+  const { data: debt } = await supabase
+    .from("debt")
+    .select("id")
+    .eq("id", debtId)
+    .eq("titular_id", titular.id)
+    .maybeSingle();
+  if (!debt) {
+    return { success: false, error: "La deuda seleccionada no es válida." };
+  }
+
+  const { data, error } = await supabase
+    .from("debt_payment")
+    .update({ monto: parsed.data.monto, fecha: parsed.data.fecha })
+    .eq("id", paymentId)
+    .eq("debt_id", debtId)
+    .eq("estado", "activo")
+    .select("id");
+
+  if (error) {
+    return { success: false, error: dbError(error) };
+  }
+  if (!data?.length) {
+    return { success: false, error: "Solo se pueden editar abonos activos de esta deuda." };
+  }
+
+  revalidatePath(`/deudas/${debtId}`);
+  revalidatePath("/deudas");
+  revalidatePath("/", "layout");
+  return { success: true, debtId, paymentId };
+}
+
+/**
  * Anula un abono (nunca borrado físico — regla 17 de CLAUDE.md). El trigger
  * revierte el efecto sobre `saldo_pendiente` automáticamente.
  */
 export async function undoDebtPayment(paymentId: string, debtId: string): Promise<DebtActionResult> {
   const supabase = await createClient();
+  const titular = await getActiveTitular(supabase);
+  if (!titular) {
+    return { success: false, error: "No hay un titular activo." };
+  }
 
-  const { error } = await supabase
+  // La deuda debe ser del titular activo (RLS solo garantiza el login).
+  const { data: debt } = await supabase
+    .from("debt")
+    .select("id")
+    .eq("id", debtId)
+    .eq("titular_id", titular.id)
+    .maybeSingle();
+  if (!debt) {
+    return { success: false, error: "La deuda seleccionada no es válida." };
+  }
+
+  const { data, error } = await supabase
     .from("debt_payment")
     .update({ estado: "anulado" })
-    .eq("id", paymentId);
+    .eq("id", paymentId)
+    .eq("debt_id", debtId)
+    .eq("estado", "activo")
+    .select("id");
 
   if (error) {
-    return { success: false, error: error.message };
+    return { success: false, error: dbError(error) };
+  }
+  if (!data?.length) {
+    return { success: false, error: "El abono seleccionado no es válido." };
   }
 
   revalidatePath(`/deudas/${debtId}`);
@@ -161,12 +257,14 @@ export async function undoDebtPayment(paymentId: string, debtId: string): Promis
 export async function updateDebt(debtId: string, formData: FormData): Promise<DebtActionResult> {
   const parsed = debtEditSchema.safeParse({
     acreedor: formData.get("acreedor"),
+    descripcion: formData.get("descripcion") ?? "",
     montoInicial: formData.get("montoInicial"),
     saldoPendiente: formData.get("saldoPendiente"),
     fechaInicio: formData.get("fechaInicio"),
     fechaVencimiento: formData.get("fechaVencimiento") ?? "",
     cuotaPactada: formData.get("cuotaPactada") ?? "",
     frecuencia: formData.get("frecuencia") ?? "",
+    esTarjeta: formData.get("esTarjeta") === "1",
   });
 
   if (!parsed.success) {
@@ -175,18 +273,17 @@ export async function updateDebt(debtId: string, formData: FormData): Promise<De
 
   const {
     acreedor,
+    descripcion,
     montoInicial,
     saldoPendiente,
     fechaInicio,
     fechaVencimiento,
     cuotaPactada,
     frecuencia,
+    esTarjeta,
   } = parsed.data;
 
   const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
   const titular = await getActiveTitular(supabase);
   if (!titular) {
     return { success: false, error: "No hay un titular activo." };
@@ -196,7 +293,7 @@ export async function updateDebt(debtId: string, formData: FormData): Promise<De
   // cliente solo ofrezca deudas válidas (mismo criterio que registerDebtPayment).
   const { data: current, error: currentError } = await supabase
     .from("debt")
-    .select("acreedor, monto_inicial, saldo_pendiente, fecha_inicio, fecha_vencimiento, cuota_pactada, frecuencia")
+    .select("id")
     .eq("id", debtId)
     .eq("titular_id", titular.id)
     .maybeSingle();
@@ -209,82 +306,25 @@ export async function updateDebt(debtId: string, formData: FormData): Promise<De
     .from("debt")
     .update({
       acreedor,
+      descripcion: descripcion || null,
       monto_inicial: montoInicial,
       saldo_pendiente: saldoPendiente,
       fecha_inicio: fechaInicio,
       fecha_vencimiento: fechaVencimiento || null,
       cuota_pactada: cuotaPactada ?? null,
       frecuencia: frecuencia || null,
+      es_tarjeta: esTarjeta,
     })
     .eq("id", debtId)
     .eq("titular_id", titular.id);
 
   if (error) {
-    return { success: false, error: error.message };
+    return { success: false, error: dbError(error) };
   }
 
-  // Historial auditable: un registro por cada campo que realmente cambió,
-  // nunca un "editar y listo" silencioso (regla 17 de CLAUDE.md).
-  const cambios: { campo: string; valor_anterior: string | null; valor_nuevo: string | null }[] = [];
-  if (current.acreedor !== acreedor) {
-    cambios.push({ campo: "acreedor", valor_anterior: current.acreedor, valor_nuevo: acreedor });
-  }
-  if (Number(current.monto_inicial) !== montoInicial) {
-    cambios.push({
-      campo: "monto_inicial",
-      valor_anterior: String(current.monto_inicial),
-      valor_nuevo: String(montoInicial),
-    });
-  }
-  if (Number(current.saldo_pendiente) !== saldoPendiente) {
-    cambios.push({
-      campo: "saldo_pendiente",
-      valor_anterior: String(current.saldo_pendiente),
-      valor_nuevo: String(saldoPendiente),
-    });
-  }
-  if (current.fecha_inicio !== fechaInicio) {
-    cambios.push({
-      campo: "fecha_inicio",
-      valor_anterior: current.fecha_inicio,
-      valor_nuevo: fechaInicio,
-    });
-  }
-  if ((current.fecha_vencimiento ?? null) !== (fechaVencimiento || null)) {
-    cambios.push({
-      campo: "fecha_vencimiento",
-      valor_anterior: current.fecha_vencimiento,
-      valor_nuevo: fechaVencimiento || null,
-    });
-  }
-  if (Number(current.cuota_pactada ?? 0) !== (cuotaPactada ?? 0)) {
-    cambios.push({
-      campo: "cuota_pactada",
-      valor_anterior: current.cuota_pactada != null ? String(current.cuota_pactada) : null,
-      valor_nuevo: cuotaPactada != null ? String(cuotaPactada) : null,
-    });
-  }
-  if ((current.frecuencia ?? null) !== (frecuencia || null)) {
-    cambios.push({
-      campo: "frecuencia",
-      valor_anterior: current.frecuencia,
-      valor_nuevo: frecuencia || null,
-    });
-  }
-
-  if (cambios.length > 0) {
-    await supabase.from("audit_log").insert(
-      cambios.map((c) => ({
-        entidad_tipo: "debt",
-        entidad_id: debtId,
-        titular_id: titular.id,
-        campo: c.campo,
-        valor_anterior: c.valor_anterior,
-        valor_nuevo: c.valor_nuevo,
-        changed_by: user?.id ?? null,
-      }))
-    );
-  }
+  // Historial auditable: cada campo que cambió queda en audit_log por el
+  // trigger `audit_changes` (0014), en la misma transacción del UPDATE — ya no
+  // en una segunda llamada que podía fallar y dejar el cambio sin rastro (H11).
 
   revalidatePath(`/deudas/${debtId}`);
   revalidatePath("/deudas");
@@ -300,15 +340,174 @@ export async function updateDebt(debtId: string, formData: FormData): Promise<De
  */
 export async function markDebtPaid(debtId: string): Promise<DebtActionResult> {
   const supabase = await createClient();
+  const titular = await getActiveTitular(supabase);
+  if (!titular) {
+    return { success: false, error: "No hay un titular activo." };
+  }
 
-  const { error } = await supabase.from("debt").update({ estado: "pagada" }).eq("id", debtId);
+  const { data, error } = await supabase
+    .from("debt")
+    .update({ estado: "pagada" })
+    .eq("id", debtId)
+    .eq("titular_id", titular.id)
+    .select("id");
 
   if (error) {
-    return { success: false, error: error.message };
+    return { success: false, error: dbError(error) };
+  }
+  if (!data?.length) {
+    return { success: false, error: "La deuda seleccionada no es válida." };
   }
 
   revalidatePath(`/deudas/${debtId}`);
   revalidatePath("/deudas");
+  revalidatePath("/", "layout");
+  return { success: true, debtId };
+}
+
+/**
+ * Anula un registro de deuda creado por error (nunca borrado físico — regla 17). La base lo
+ * rechaza si tiene pagos o gastos activos (void_guard, 0019).
+ */
+export async function annulDebt(debtId: string): Promise<{ success: boolean; error?: string }> {
+  const supabase = await createClient();
+  const titular = await getActiveTitular(supabase);
+  if (!titular) {
+    return { success: false, error: "No hay un titular activo." };
+  }
+
+  const { data, error } = await supabase
+    .from("debt")
+    .update({ estado: "anulada" })
+    .eq("id", debtId)
+    .eq("titular_id", titular.id)
+    .select("id");
+
+  if (error) {
+    return { success: false, error: dbError(error) };
+  }
+  if (!data?.length) {
+    return { success: false, error: "La deuda seleccionada no es válida." };
+  }
+  revalidatePath("/", "layout");
+  return { success: true };
+}
+
+/** La tarjeta debe ser del titular activo (RLS solo garantiza el login). */
+async function getOwnCard(debtId: string) {
+  const supabase = await createClient();
+  const titular = await getActiveTitular(supabase);
+  const { data } = titular
+    ? await supabase
+        .from("debt")
+        .select("id")
+        .eq("id", debtId)
+        .eq("titular_id", titular.id)
+        .maybeSingle()
+    : { data: null };
+  return { supabase, titular, card: data };
+}
+
+function parsePurchase(formData: FormData) {
+  return cardPurchaseSchema.safeParse({
+    monto: formData.get("monto"),
+    fecha: formData.get("fecha"),
+    descripcion: formData.get("descripcion") ?? "",
+    categoryId: formData.get("categoryId") ?? "",
+    cuotas: formData.get("cuotas") || "1",
+    para: formData.get("para") ?? "",
+    persona: formData.get("persona") ?? "",
+  });
+}
+
+/**
+ * Registra una compra con tarjeta. Si es para otra persona, la base crea (o
+ * enlaza) su préstamo en la misma transacción (0021). Saldo, gasto y qué parte
+ * de los abonos cuenta los resuelve la base, nunca esta action.
+ */
+export async function registerCardPurchase(
+  debtId: string,
+  formData: FormData
+): Promise<DebtActionResult> {
+  const parsed = parsePurchase(formData);
+  if (!parsed.success) {
+    return { success: false, error: parsed.error.issues[0]?.message };
+  }
+  const v = parsed.data;
+
+  const { supabase, titular, card } = await getOwnCard(debtId);
+  if (!titular || !card) {
+    return { success: false, error: "La tarjeta seleccionada no es válida." };
+  }
+
+  const { data, error } = await supabase.rpc("register_debt_purchase", {
+    p_debt_id: debtId,
+    p_monto: v.monto,
+    p_fecha: v.fecha,
+    p_descripcion: v.descripcion || null,
+    p_category_id: v.categoryId || null,
+    p_cuotas: v.cuotas,
+    p_loan_id: v.para.startsWith("l:") ? v.para.slice(2) : null,
+    p_deudor_titular_id: v.para.startsWith("t:") ? v.para.slice(2) : null,
+    p_persona: v.para === "otra" ? v.persona : null,
+  });
+  if (error) {
+    return { success: false, error: dbError(error) };
+  }
+  revalidatePath("/", "layout");
+  return { success: true, debtId, purchaseId: data as string };
+}
+
+/** Edita una compra activa; si creó un préstamo, la base lo ajusta igual (0021). */
+export async function updateCardPurchase(
+  purchaseId: string,
+  debtId: string,
+  formData: FormData
+): Promise<DebtActionResult> {
+  const parsed = parsePurchase(formData);
+  if (!parsed.success) {
+    return { success: false, error: parsed.error.issues[0]?.message };
+  }
+  const v = parsed.data;
+  return changePurchase(purchaseId, debtId, {
+    monto: v.monto,
+    fecha: v.fecha,
+    descripcion: v.descripcion || null,
+    category_id: v.categoryId || null,
+    cuotas: v.cuotas,
+  });
+}
+
+/** Anula una compra (nunca borrado físico — regla 17). */
+export async function undoCardPurchase(
+  purchaseId: string,
+  debtId: string
+): Promise<DebtActionResult> {
+  return changePurchase(purchaseId, debtId, { estado: "anulado" });
+}
+
+async function changePurchase(
+  purchaseId: string,
+  debtId: string,
+  values: Record<string, string | number | null>
+): Promise<DebtActionResult> {
+  const { supabase, titular, card } = await getOwnCard(debtId);
+  if (!titular || !card) {
+    return { success: false, error: "La tarjeta seleccionada no es válida." };
+  }
+  const { data, error } = await supabase
+    .from("debt_purchase")
+    .update(values)
+    .eq("id", purchaseId)
+    .eq("debt_id", debtId)
+    .eq("estado", "activo")
+    .select("id");
+  if (error) {
+    return { success: false, error: dbError(error) };
+  }
+  if (!data?.length) {
+    return { success: false, error: "La compra seleccionada no es válida." };
+  }
   revalidatePath("/", "layout");
   return { success: true, debtId };
 }

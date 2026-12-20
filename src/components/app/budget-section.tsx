@@ -1,7 +1,7 @@
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { budgetMessages } from "@/config/messages";
 import { formatCurrency } from "@/lib/format";
-import type { BudgetGroupResult } from "@/lib/budget";
+import type { BudgetGroupResult, BudgetPercentages } from "@/lib/budget";
 import { cn } from "@/lib/utils";
 
 /**
@@ -16,9 +16,12 @@ import { cn } from "@/lib/utils";
 export function BudgetSection({
   groups,
   ingresoPeriodo,
+  percentages,
 }: {
   groups: BudgetGroupResult[];
   ingresoPeriodo: number;
+  /** % de cada grupo, de Ajustes (por login, R7.4). */
+  percentages: BudgetPercentages;
 }) {
   return (
     <Card className="min-w-0">
@@ -37,7 +40,7 @@ export function BudgetSection({
               <div key={group.key} className="min-w-0">
                 <div className="flex items-baseline justify-between gap-2">
                   <span className="truncate text-sm font-medium text-foreground">
-                    {budgetMessages.groups[group.key]}
+                    {budgetMessages.groups[group.key]} ({percentages[group.key]}%)
                   </span>
                   <span
                     className={cn(
@@ -48,7 +51,14 @@ export function BudgetSection({
                     {formatCurrency(group.gastado)} / {formatCurrency(group.presupuestado)}
                   </span>
                 </div>
-                <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-muted">
+                <div
+                  className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-muted"
+                  role="progressbar"
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                  aria-valuenow={Math.round(pct)}
+                  aria-label={budgetMessages.groups[group.key]}
+                >
                   <div
                     className={cn(
                       "h-full rounded-full",

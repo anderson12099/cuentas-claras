@@ -1,5 +1,6 @@
 "use server";
 
+import { authError } from "@/lib/db-error";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
@@ -16,7 +17,7 @@ export async function login(formData: FormData) {
   });
 
   if (error) {
-    redirect(`/login?mode=login&error=${encodeURIComponent(error.message)}`);
+    redirect(`/login?mode=login&error=${encodeURIComponent(authError(error))}`);
   }
 
   revalidatePath("/", "layout");
@@ -41,7 +42,7 @@ export async function signup(formData: FormData) {
   });
 
   if (error) {
-    redirect(`/login?mode=register&error=${encodeURIComponent(error.message)}`);
+    redirect(`/login?mode=register&error=${encodeURIComponent(authError(error))}`);
   }
 
   // Con "Confirm email" activo en Supabase, signUp no crea sesión: no hay

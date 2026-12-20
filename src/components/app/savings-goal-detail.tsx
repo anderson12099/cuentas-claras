@@ -2,22 +2,27 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { Controller, useForm } from "react-hook-form";
-import { zodResolver } from "@hookform/resolvers/zod";
 import { Button } from "@/components/ui/button";
-import { FormField } from "@/components/forms/form-field";
-import { ChipSelect } from "@/components/app/chip-select";
-import { formatCurrency, formatDate, todayISO } from "@/lib/format";
-import { savingsMessages } from "@/config/messages";
+import { RecordList, type RecordRow } from "@/components/app/record-list";
 import {
-  savingsContributionFormSchema,
-  savingsContributionTypeValues,
-  type SavingsContributionFormValues,
-} from "@/lib/validations/savings";
+  EditRecordDialog,
+  RegisterRecordButton,
+  type ChipField,
+} from "@/components/app/record-form";
+import { SavingsGoalDialog } from "@/components/app/create-savings-goal-dialog";
+import { EditHistoryList } from "@/components/app/edit-history-list";
+import { VoidEntityButton } from "@/components/app/void-entity";
+import type { EditLogRow } from "@/lib/audit-log";
+import { formatCurrency, formatDate } from "@/lib/format";
+import { savingsMessages, recordMessages, voidMessages } from "@/config/messages";
+import { savingsContributionTypeValues } from "@/lib/validations/savings";
 import {
   registerContribution,
+  updateContribution,
   undoContribution,
   archiveSavingsGoal,
+  reactivateSavingsGoal,
+  annulSavingsGoal,
 } from "@/app/(app)/ahorros/actions";
 import { cn } from "@/lib/utils";
 
@@ -47,19 +52,34 @@ function monthsUntil(fechaObjetivo: string): number {
   return Math.max(1, months);
 }
 
+const goalEstadoLabel: Record<string, string> = {
+  activa: savingsMessages.detail.activeBadge,
+  cumplida: savingsMessages.detail.doneBadge,
+  archivada: savingsMessages.detail.archivedBadge,
+};
+
+const tipoChip: ChipField = {
+  name: "tipo",
+  label: savingsMessages.contributionForm.title,
+  options: savingsContributionTypeValues.map((v) => ({
+    value: v,
+    label: savingsMessages.contributionForm.tipo[v],
+  })),
+};
+
 export function SavingsGoalDetailView({
   goal,
   contributions,
+  edits,
 }: {
   goal: SavingsGoalDetail;
   contributions: SavingsContributionRow[];
+  edits: EditLogRow[];
 }) {
   const router = useRouter();
   const [isPending, startTransition] = React.useTransition();
-  const [pendingId, setPendingId] = React.useState<string | null>(null);
   const [error, setError] = React.useState<string | undefined>();
-
-  const activeContributions = contributions.filter((c) => c.estado === "activo");
+  const [selectedId, setSelectedId] = React.useState<string | null>(null);
 
   const progressPct =
     goal.monto_objetivo > 0
@@ -70,50 +90,29 @@ export function SavingsGoalDetailView({
   const aporteSugerido =
     goal.fecha_objetivo && restante > 0 ? restante / monthsUntil(goal.fecha_objetivo) : null;
 
-  const form = useForm<SavingsContributionFormValues>({
-    resolver: zodResolver(savingsContributionFormSchema),
-    defaultValues: { tipo: "aporte", monto: "", fecha: todayISO() },
-  });
-  const errors = form.formState.errors;
+  // Signo desde el bolsillo del titular (§6.1.4): el aporte sale del Saldo del
+  // período (R2.4); el retiro vuelve al bolsillo (+), aunque no es ingreso (R2.10).
+  const rows: RecordRow[] = contributions.map((c) => ({
+    id: c.id,
+    titulo: savingsMessages.contributionType[c.tipo],
+    contexto: goal.nombre,
+    fecha: c.fecha,
+    monto: c.monto,
+    direccion: c.tipo === "aporte" ? "sale" : "entra",
+    anulado: c.estado === "anulado",
+  }));
+  const selected = contributions.find((c) => c.id === selectedId);
+  const selectedRow = rows.find((r) => r.id === selectedId) ?? null;
 
-  function onSubmit(values: SavingsContributionFormValues) {
-    setError(undefined);
-    const formData = new FormData();
-    formData.set("tipo", values.tipo);
-    formData.set("monto", values.monto);
-    formData.set("fecha", values.fecha);
+  const inactiva = goal.estado === "archivada";
 
-    startTransition(async () => {
-      const result = await registerContribution(goal.id, formData);
-      if (!result.success) {
-        setError(result.error ?? "No se pudo guardar el movimiento.");
-        return;
-      }
-      form.reset({ tipo: "aporte", monto: "", fecha: todayISO() });
-      router.refresh();
-    });
-  }
-
-  function handleUndo(contributionId: string) {
-    if (!window.confirm(savingsMessages.undoConfirm)) return;
-    setError(undefined);
-    setPendingId(contributionId);
-    startTransition(async () => {
-      const result = await undoContribution(contributionId, goal.id);
-      setPendingId(null);
-      if (!result.success) {
-        setError(result.error);
-        return;
-      }
-      router.refresh();
-    });
-  }
-
-  function handleArchive() {
-    if (!window.confirm(savingsMessages.detail.archiveConfirm)) return;
+  function handleToggleArchive() {
+    if (!inactiva && !window.confirm(savingsMessages.detail.archiveConfirm)) return;
     setError(undefined);
     startTransition(async () => {
-      const result = await archiveSavingsGoal(goal.id);
+      const result = inactiva
+        ? await reactivateSavingsGoal(goal.id)
+        : await archiveSavingsGoal(goal.id);
       if (!result.success) {
         setError(result.error);
         return;
@@ -124,11 +123,13 @@ export function SavingsGoalDetailView({
 
   return (
     <div className="space-y-6">
+      {/* Escritorio (lg): resumen + registrar a la izquierda, historial a la derecha. */}
+      <div className="space-y-6 lg:grid lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:items-start lg:gap-8 lg:space-y-0">
+        <div className="space-y-6">
       <div className="rounded-xl border border-border p-4">
         <div className="flex items-center justify-between gap-3">
-          <h1 className="min-w-0 truncate text-lg font-semibold text-foreground">
-            {goal.nombre}
-          </h1>
+          <h2 className="min-w-0 truncate text-lg font-semibold text-foreground">{goal.nombre}</h2>
+          <div className="flex shrink-0 items-center gap-1">
           <span
             className={cn(
               "shrink-0 rounded-full px-2 py-0.5 text-xs font-medium",
@@ -143,6 +144,8 @@ export function SavingsGoalDetailView({
                 ? savingsMessages.detail.archivedBadge
                 : savingsMessages.detail.activeBadge}
           </span>
+          <SavingsGoalDialog goal={goal} />
+          </div>
         </div>
 
         <p className="mt-2 text-2xl font-semibold tracking-tight text-foreground">
@@ -155,7 +158,14 @@ export function SavingsGoalDetailView({
           )}
         </p>
 
-        <div className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-muted">
+        <div
+          className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-muted"
+          role="progressbar"
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={Math.round(progressPct)}
+          aria-label={savingsMessages.detail.saved}
+        >
           <div
             className={cn(
               "h-full rounded-full",
@@ -177,75 +187,32 @@ export function SavingsGoalDetailView({
           </p>
         )}
 
-        {goal.estado !== "archivada" && (
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            className="mt-3"
-            onClick={handleArchive}
-            loading={isPending}
-          >
-            {savingsMessages.detail.archive}
-          </Button>
-        )}
+        <Button
+          type="button"
+          variant="outline"
+          className="mt-4 h-11 w-full"
+          onClick={handleToggleArchive}
+          loading={isPending}
+        >
+          {inactiva ? savingsMessages.detail.reactivate : savingsMessages.detail.archive}
+        </Button>
       </div>
 
-      {goal.estado === "activa" && (
-        <div className="rounded-xl border border-border p-4">
-          <h2 className="mb-3 text-sm font-semibold text-foreground">
-            {savingsMessages.contributionForm.title}
-          </h2>
-          <form onSubmit={form.handleSubmit(onSubmit)} noValidate className="min-w-0 space-y-3">
-            <Controller
-              control={form.control}
-              name="tipo"
-              render={({ field }) => (
-                <ChipSelect
-                  aria-label={savingsMessages.contributionForm.title}
-                  value={field.value}
-                  onChange={field.onChange}
-                  options={savingsContributionTypeValues.map((v) => ({
-                    value: v,
-                    label: savingsMessages.contributionForm.tipo[v],
-                  }))}
-                />
-              )}
-            />
-            <FormField
-              id="monto"
-              label={savingsMessages.contributionForm.fields.monto.label}
-              error={errors.monto?.message}
-            >
-              <input
-                id="monto"
-                inputMode="decimal"
-                placeholder={savingsMessages.contributionForm.fields.monto.placeholder}
-                aria-invalid={!!errors.monto}
-                className="h-11 w-full rounded-lg border border-input bg-transparent px-3 text-xl font-semibold tracking-tight outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 aria-invalid:border-2 aria-invalid:border-destructive"
-                {...form.register("monto")}
-              />
-            </FormField>
-            <FormField
-              id="fecha"
-              label={savingsMessages.contributionForm.fields.fecha.label}
-              error={errors.fecha?.message}
-            >
-              <input
-                id="fecha"
-                type="date"
-                aria-invalid={!!errors.fecha}
-                className="h-9 w-full rounded-lg border border-input bg-transparent px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 aria-invalid:border-2 aria-invalid:border-destructive"
-                {...form.register("fecha")}
-              />
-            </FormField>
-            <Button type="submit" className="w-full" loading={isPending}>
-              {isPending
-                ? savingsMessages.contributionForm.submitLoading
-                : savingsMessages.contributionForm.submit}
-            </Button>
-          </form>
-        </div>
+      {!inactiva && (
+        <RegisterRecordButton
+          label={savingsMessages.contributionForm.title}
+          config={{
+            defaults: { chips: { tipo: "aporte" } },
+            chips: () => [tipoChip],
+            submitLabel: (c) =>
+              savingsMessages.contributionForm.submitByTipo[c.tipo as "aporte" | "retiro"],
+            onSubmit: async (fd) => {
+              const r = await registerContribution(goal.id, fd);
+              const id = r.contributionId;
+              return { ...r, undo: id ? () => undoContribution(id, goal.id) : undefined };
+            },
+          }}
+        />
       )}
 
       {error && (
@@ -254,52 +221,58 @@ export function SavingsGoalDetailView({
         </p>
       )}
 
+      <VoidEntityButton
+        label={voidMessages.goal}
+        backHref="/ahorros"
+        action={() => annulSavingsGoal(goal.id)}
+      />
+        </div>
+        <div className="min-w-0 space-y-6">
       <div>
         <h2 className="mb-2 text-sm font-semibold text-foreground">
           {savingsMessages.detail.history}
         </h2>
-        {activeContributions.length === 0 ? (
-          <p className="rounded-lg border border-dashed border-border p-4 text-center text-sm text-muted-foreground">
-            {savingsMessages.detail.historyEmpty}
-          </p>
-        ) : (
-          <ul className="divide-y divide-border">
-            {activeContributions.map((c) => {
-              const isAporte = c.tipo === "aporte";
-              return (
-                <li key={c.id} className="flex items-center justify-between gap-3 py-3">
-                  <div className="min-w-0">
-                    <p className="text-sm font-medium text-foreground">
-                      {savingsMessages.contributionType[c.tipo]}
-                    </p>
-                    <p className="truncate text-xs text-muted-foreground">{formatDate(c.fecha)}</p>
-                  </div>
-                  <div className="flex shrink-0 flex-col items-end gap-1">
-                    <span
-                      className={cn(
-                        "text-sm font-semibold tabular-nums",
-                        isAporte ? "text-success" : "text-foreground"
-                      )}
-                    >
-                      {isAporte ? "+" : "-"}
-                      {formatCurrency(c.monto)}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => handleUndo(c.id)}
-                      disabled={isPending && pendingId === c.id}
-                      className="text-xs font-medium text-muted-foreground underline underline-offset-2 hover:text-destructive disabled:opacity-50"
-                    >
-                      {isPending && pendingId === c.id
-                        ? savingsMessages.undoLoading
-                        : savingsMessages.undo}
-                    </button>
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
-        )}
+        <RecordList
+          items={rows}
+          empty={savingsMessages.detail.historyEmpty}
+          onSelect={(row) => setSelectedId(row.id)}
+        />
+      </div>
+
+      <EditRecordDialog
+        row={selectedRow}
+        onClose={() => setSelectedId(null)}
+        entidadTipo="savings_contribution"
+        config={
+          selected && {
+            defaults: { monto: selected.monto, fecha: selected.fecha, chips: { tipo: selected.tipo } },
+            chips: () => [tipoChip],
+            submitLabel: () => recordMessages.saveChanges,
+            onSubmit: (fd) => updateContribution(selected.id, goal.id, fd),
+          }
+        }
+        onAnular={selected && (() => undoContribution(selected.id, goal.id))}
+        formatHistoryValue={(campo, valor) =>
+          campo === "tipo" && (valor === "aporte" || valor === "retiro")
+            ? savingsMessages.contributionType[valor]
+            : valor
+        }
+      />
+
+      <EditHistoryList
+        edits={edits}
+        fieldLabels={savingsMessages.detail.fieldLabels}
+        title={savingsMessages.detail.editHistory}
+        empty={savingsMessages.detail.editHistoryEmpty}
+        formatValue={(campo, valor) => {
+          if (!valor) return valor;
+          if (campo === "monto_objetivo") return formatCurrency(Number(valor));
+          if (campo === "fecha_objetivo") return formatDate(valor);
+          if (campo === "estado") return goalEstadoLabel[valor] ?? valor;
+          return valor;
+        }}
+      />
+        </div>
       </div>
     </div>
   );

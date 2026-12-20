@@ -7,17 +7,27 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { Plus } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import { NumberInput } from "@/components/forms/number-input";
 import { FormField } from "@/components/forms/form-field";
+import { montoToInput } from "@/lib/validations/monto";
 import { savingsMessages } from "@/config/messages";
 import { savingsGoalFormSchema, type SavingsGoalFormValues } from "@/lib/validations/savings";
-import { createSavingsGoal } from "@/app/(app)/ahorros/actions";
+import { createSavingsGoal, updateSavingsGoal } from "@/app/(app)/ahorros/actions";
 
 /**
- * Crear la meta de ahorro (MVP: una sola meta simple, docs/04-casos-de-uso.md
- * caso 14). Mismo patrón que CreateDebtDialog: Dialog controlado + zod +
+ * Crear una meta de ahorro o editarla (`goal`). Mismo patrón que CreateDebtDialog: Dialog controlado + zod +
  * react-hook-form.
  */
-export function CreateSavingsGoalDialog() {
+export function SavingsGoalDialog({
+  goal,
+}: {
+  goal?: { id: string; nombre: string; monto_objetivo: number; fecha_objetivo: string | null };
+}) {
+  const initial: SavingsGoalFormValues = {
+    nombre: goal?.nombre ?? "",
+    montoObjetivo: montoToInput(goal?.monto_objetivo),
+    fechaObjetivo: goal?.fecha_objetivo ?? "",
+  };
   const router = useRouter();
   const [open, setOpen] = React.useState(false);
   const [isPending, startTransition] = React.useTransition();
@@ -25,13 +35,13 @@ export function CreateSavingsGoalDialog() {
 
   const form = useForm<SavingsGoalFormValues>({
     resolver: zodResolver(savingsGoalFormSchema),
-    defaultValues: { nombre: "", montoObjetivo: "", fechaObjetivo: "" },
+    defaultValues: initial,
   });
 
   const errors = form.formState.errors;
 
   function resetAndClose() {
-    form.reset({ nombre: "", montoObjetivo: "", fechaObjetivo: "" });
+    form.reset(initial);
     setFormError(undefined);
     setOpen(false);
   }
@@ -44,27 +54,39 @@ export function CreateSavingsGoalDialog() {
     formData.set("fechaObjetivo", values.fechaObjetivo ?? "");
 
     startTransition(async () => {
-      const result = await createSavingsGoal(formData);
+      const result = goal
+        ? await updateSavingsGoal(goal.id, formData)
+        : await createSavingsGoal(formData);
       if (!result.success) {
         setFormError(result.error ?? "No se pudo guardar la meta.");
         return;
       }
       resetAndClose();
-      router.refresh();
+      if (goal) router.refresh();
+      else router.push(`/ahorros?meta=${result.goalId}`);
     });
   }
 
   return (
     <>
-      <Button type="button" size="sm" onClick={() => setOpen(true)}>
-        <Plus className="size-4" aria-hidden="true" />
-        {savingsMessages.newGoal}
+      <Button
+        type="button"
+        size="sm"
+        variant={goal ? "ghost" : "default"}
+        className="max-md:h-11"
+        onClick={() => {
+          form.reset(initial);
+          setOpen(true);
+        }}
+      >
+        {!goal && <Plus className="size-4" aria-hidden="true" />}
+        {goal ? savingsMessages.edit : savingsMessages.newGoal}
       </Button>
 
       <Dialog open={open} onOpenChange={(next) => (next ? setOpen(true) : resetAndClose())}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>{savingsMessages.formTitle}</DialogTitle>
+            <DialogTitle>{goal ? savingsMessages.editTitle : savingsMessages.formTitle}</DialogTitle>
           </DialogHeader>
 
           <form className="min-w-0 space-y-4" onSubmit={form.handleSubmit(onSubmit)} noValidate>
@@ -78,7 +100,7 @@ export function CreateSavingsGoalDialog() {
                 autoFocus
                 placeholder={savingsMessages.fields.nombre.placeholder}
                 aria-invalid={!!errors.nombre}
-                className="h-9 w-full rounded-lg border border-input bg-transparent px-2.5 text-sm outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 aria-invalid:border-2 aria-invalid:border-destructive"
+                className="h-11 w-full rounded-lg border border-input bg-transparent px-2.5 text-base outline-none md:h-9 md:text-sm placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 aria-invalid:border-2 aria-invalid:border-destructive"
                 {...form.register("nombre")}
               />
             </FormField>
@@ -88,9 +110,8 @@ export function CreateSavingsGoalDialog() {
               label={savingsMessages.fields.montoObjetivo.label}
               error={errors.montoObjetivo?.message}
             >
-              <input
+              <NumberInput
                 id="montoObjetivo"
-                inputMode="decimal"
                 placeholder={savingsMessages.fields.montoObjetivo.placeholder}
                 aria-invalid={!!errors.montoObjetivo}
                 className="h-11 w-full rounded-lg border border-input bg-transparent px-3 text-xl font-semibold tracking-tight outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 aria-invalid:border-2 aria-invalid:border-destructive"
@@ -102,7 +123,7 @@ export function CreateSavingsGoalDialog() {
               <input
                 id="fechaObjetivo"
                 type="date"
-                className="h-9 w-full rounded-lg border border-input bg-transparent px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+                className="h-11 w-full rounded-lg border border-input bg-transparent px-2.5 text-base outline-none md:h-9 md:text-sm focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
                 {...form.register("fechaObjetivo")}
               />
             </FormField>

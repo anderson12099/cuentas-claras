@@ -1,59 +1,42 @@
-import { Card, CardHeader, CardTitle, CardDescription, CardAction } from "@/components/ui/card";
-import { PeriodFilterDialog } from "@/components/app/period-filter-dialog";
+import { AlertTriangle } from "lucide-react";
+import { Card, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { dashboardMessages } from "@/config/messages";
 import { formatCurrency } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 /**
- * Meta de ahorro (pedido del usuario, 2026-10-02): "no podemos gastar más de
- * lo que se gana y debemos ahorrar un porcentaje" — 15% es la cifra que dio
- * el usuario (RECOMENDACIÓN/SUPUESTO: no viene de un dato configurable por
- * titular, es un valor fijo por ahora; si más adelante se quiere ajustable
- * por persona habría que llevarlo a una columna de `titular` o `account`).
- * No es asesoría financiera personalizada — es una regla simple y visible
- * (umbral fijo), igual que el umbral de "Saldo" bajo (regla 16 de CLAUDE.md).
- */
-const META_AHORRO_PORCENTAJE = 0.15;
-
-/**
- * Tarjeta de "Gasto" con el filtro de período embebido en su propio
- * encabezado — el monto ya viene calculado por page.tsx según el período
- * activo (mes puntual o año completo); esta tarjeta nunca decide ni
- * recalcula el total, solo lo muestra.
+ * Tarjeta "Gasto del período" (el selector de período vive en el encabezado
+ * del inicio, común a Saldo y Gasto — M8). El monto llega
+ * ya calculado por page.tsx; aquí solo se muestra.
  *
- * Alerta de color (pedido del usuario): compara el gasto del período contra
- * el ingreso del MISMO período (no contra un presupuesto aparte, que no
- * existe todavía en el modelo de datos):
- *   - gasto > ingreso            -> rojo, "gastando más de lo que ingresa"
- *   - gasto > 85% del ingreso    -> ámbar, "sin margen para el 15% de ahorro"
- *   - en el resto de los casos   -> color normal
- * Sin ingreso registrado en el período no hay base de comparación (no se
- * muestra alerta) — evita una división por cero y una alerta roja falsa
- * para alguien que simplemente no ha registrado ingresos todavía.
+ * Alertas (compara con el ingreso del MISMO período; la meta de ahorro sale
+ * de Ajustes, R7.5 — cálculo informativo, no asesoría financiera):
+ *   - gasto > ingreso                     -> "gastando más de lo que ingresa"
+ *   - gasto > (100 − meta)% del ingreso    -> "sin margen de ahorro"
+ * Sin ingresos no hay base de comparación: sin alerta (R2.14), y la tarjeta
+ * pasa a ser el dato principal del inicio (`principal`).
  */
 export function GastoPeriodCard({
   gasto,
   ingreso,
-  mode,
-  mes,
-  anio,
+  metaAhorroPct,
+  principal = false,
 }: {
   gasto: number;
   ingreso: number;
-  mode: "mes" | "anio";
-  mes: string;
-  anio: string;
+  metaAhorroPct: number;
+  principal?: boolean;
 }) {
-  let colorClass = "text-foreground";
-  let alerta: string | null = null;
-
+  let alerta: { text: string; className: string } | null = null;
   if (ingreso > 0) {
     if (gasto > ingreso) {
-      colorClass = "text-destructive";
-      alerta = dashboardMessages.gastoAlerta.sobreIngreso;
-    } else if (gasto > ingreso * (1 - META_AHORRO_PORCENTAJE)) {
-      colorClass = "text-warning";
-      alerta = dashboardMessages.gastoAlerta.sinMargenAhorro;
+      alerta = { text: dashboardMessages.gastoAlerta.sobreIngreso, className: "text-destructive" };
+    } else if (gasto > ingreso * (1 - metaAhorroPct / 100)) {
+      alerta = {
+        text: dashboardMessages.gastoAlerta.sinMargenAhorro(metaAhorroPct),
+        // Pastilla en vez de texto ámbar sobre blanco (2,03:1, A3).
+        className: "rounded-md bg-warning/15 px-2 py-1 text-warning-text",
+      };
     }
   }
 
@@ -61,14 +44,22 @@ export function GastoPeriodCard({
     <Card className="min-w-0">
       <CardHeader>
         <CardDescription>{dashboardMessages.gasto}</CardDescription>
-        <CardAction>
-          <PeriodFilterDialog mode={mode} mes={mes} anio={anio} />
-        </CardAction>
-        <CardTitle className={cn("truncate text-xl sm:text-2xl", colorClass)}>
+        <CardTitle
+          className={cn(
+            "truncate",
+            principal ? "text-3xl" : "text-xl sm:text-2xl",
+            gasto > ingreso && ingreso > 0 ? "text-destructive" : "text-foreground"
+          )}
+        >
           {formatCurrency(gasto)}
         </CardTitle>
       </CardHeader>
-      {alerta && <p className={cn("px-4 pb-3 text-xs", colorClass)}>{alerta}</p>}
+      {alerta && (
+        <p className={cn("mx-4 mb-3 flex items-start gap-1 text-xs font-medium", alerta.className)}>
+          <AlertTriangle className="mt-px size-3.5 shrink-0" aria-hidden="true" />
+          {alerta.text}
+        </p>
+      )}
     </Card>
   );
 }
